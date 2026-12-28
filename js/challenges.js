@@ -14,25 +14,25 @@ export const LEVELS = [
 // La tonalité est celle de la version la plus connue ; sur la vidéo, la première bonne réponse
 // règle la tonalité de la version choisie (une reprise peut être transposée).
 export const SONGS = [
-  { id: 'let-it-be', title: 'Let It Be', artist: 'The Beatles', level: 1, key: [0, 'major'], bars: 'C G Am F C G F C' },
-  { id: 'stand-by-me', title: 'Stand By Me', artist: 'Ben E. King', level: 1, key: [9, 'major'], bars: 'A A F#m F#m D E A A' },
-  { id: 'with-or-without-you', title: 'With or Without You', artist: 'U2', level: 1, key: [2, 'major'], bars: 'D A Bm G' },
-  { id: 'no-woman-no-cry', title: 'No Woman, No Cry', artist: 'Bob Marley', level: 1, key: [0, 'major'], bars: 'C G Am F' },
-  { id: 'twist-and-shout', title: 'Twist and Shout', artist: 'The Beatles', level: 1, key: [2, 'major'], bars: 'D G A A' },
-  { id: 'knockin', title: 'Knockin’ on Heaven’s Door', artist: 'Bob Dylan', level: 1, key: [7, 'major'], bars: 'G D Am Am G D C C' },
-  { id: 'riptide', title: 'Riptide', artist: 'Vance Joy', level: 1, key: [0, 'major'], bars: 'Am G C C' },
-  { id: 'zombie', title: 'Zombie', artist: 'The Cranberries', level: 1, key: [7, 'major'], bars: 'Em C G D' },
-  { id: 'despacito', title: 'Despacito', artist: 'Luis Fonsi', level: 1, key: [2, 'major'], bars: 'Bm G D A' },
-  { id: 'canon', title: 'Canon en ré', artist: 'Pachelbel', level: 2, key: [2, 'major'], bars: 'D A Bm F#m G D G A' },
-  { id: 'someone-like-you', title: 'Someone Like You', artist: 'Adele', level: 2, key: [9, 'major'], bars: 'A E/G# F#m D' },
-  { id: 'dont-stop', title: 'Don’t Stop Believin’', artist: 'Journey', level: 2, key: [4, 'major'], bars: 'E B C#m A' },
-  { id: 'hallelujah', title: 'Hallelujah', artist: 'Leonard Cohen', level: 2, key: [0, 'major'], bars: 'C Am C Am F G C G' },
-  { id: 'hit-the-road', title: 'Hit the Road Jack', artist: 'Ray Charles', level: 2, key: [9, 'minor'], bars: 'Am G F E' },
-  { id: 'bruno', title: 'We Don’t Talk About Bruno (intro)', artist: 'Encanto', level: 2, key: [0, 'minor'], bars: 'Ab Ab G7 G7 Cm Cm Cm Cm' },
-  { id: 'creep', title: 'Creep', artist: 'Radiohead', level: 3, key: [7, 'major'], bars: 'G B C Cm' },
-  { id: 'feuilles-mortes', title: 'Les feuilles mortes', artist: 'Joseph Kosma', level: 3, key: [7, 'minor'], bars: 'Cm7 F7 BbM7 EbM7 Am7b5 D7 Gm Gm' },
-  { id: 'fly-me', title: 'Fly Me to the Moon', artist: 'Frank Sinatra', level: 3, key: [9, 'minor'], bars: 'Am7 Dm7 G7 CM7 FM7 Bm7b5 E7 Am' },
-  { id: 'blues', title: 'Blues en do (12 mesures)', artist: 'grille de blues', level: 3, key: [0, 'major'], bars: 'C7 F7 C7 C7 F7 F7 C7 C7 G7 F7 C7 G7', video: false },
+  { id: 'let-it-be', title: 'Let It Be', artist: 'The Beatles', level: 1, key: [0, 'major'], bars: 'C G Am F C G F C', bpm: 72, beats: 2, style: 'ballad' },
+  { id: 'stand-by-me', title: 'Stand By Me', artist: 'Ben E. King', level: 1, key: [9, 'major'], bars: 'A A F#m F#m D E A A', bpm: 118, beats: 4, style: 'pulse' },
+  { id: 'with-or-without-you', title: 'With or Without You', artist: 'U2', level: 1, key: [2, 'major'], bars: 'D A Bm G', bpm: 110, beats: 4, style: 'arp' },
+  { id: 'no-woman-no-cry', title: 'No Woman, No Cry', artist: 'Bob Marley', level: 1, key: [0, 'major'], bars: 'C G Am F', bpm: 78, beats: 2, style: 'ballad' },
+  { id: 'twist-and-shout', title: 'Twist and Shout', artist: 'The Beatles', level: 1, key: [2, 'major'], bars: 'D G A A', bpm: 124, beats: 2, style: 'pulse' },
+  { id: 'knockin', title: 'Knockin’ on Heaven’s Door', artist: 'Bob Dylan', level: 1, key: [7, 'major'], bars: 'G D Am Am G D C C', bpm: 68, beats: 4, style: 'ballad' },
+  { id: 'riptide', title: 'Riptide', artist: 'Vance Joy', level: 1, key: [0, 'major'], bars: 'Am G C C', bpm: 101, beats: 4, style: 'pulse' },
+  { id: 'zombie', title: 'Zombie', artist: 'The Cranberries', level: 1, key: [7, 'major'], bars: 'Em C G D', bpm: 84, beats: 4, style: 'pulse' },
+  { id: 'despacito', title: 'Despacito', artist: 'Luis Fonsi', level: 1, key: [2, 'major'], bars: 'Bm G D A', bpm: 89, beats: 4, style: 'pulse' },
+  { id: 'canon', title: 'Canon en ré', artist: 'Pachelbel', level: 2, key: [2, 'major'], bars: 'D A Bm F#m G D G A', bpm: 64, beats: 2, style: 'arp' },
+  { id: 'someone-like-you', title: 'Someone Like You', artist: 'Adele', level: 2, key: [9, 'major'], bars: 'A E/G# F#m D', bpm: 67, beats: 4, style: 'arp' },
+  { id: 'dont-stop', title: 'Don’t Stop Believin’', artist: 'Journey', level: 2, key: [4, 'major'], bars: 'E B C#m A', bpm: 119, beats: 4, style: 'pulse' },
+  { id: 'hallelujah', title: 'Hallelujah', artist: 'Leonard Cohen', level: 2, key: [0, 'major'], bars: 'C Am C Am F G C G', bpm: 56, beats: 3, style: 'arp' },
+  { id: 'hit-the-road', title: 'Hit the Road Jack', artist: 'Ray Charles', level: 2, key: [9, 'minor'], bars: 'Am G F E', bpm: 172, beats: 2, style: 'pulse' },
+  { id: 'bruno', title: 'We Don’t Talk About Bruno (intro)', artist: 'Encanto', level: 2, key: [0, 'minor'], bars: 'Ab Ab G7 G7 Cm Cm Cm Cm', bpm: 103, beats: 4, style: 'ballad' },
+  { id: 'creep', title: 'Creep', artist: 'Radiohead', level: 3, key: [7, 'major'], bars: 'G B C Cm', bpm: 92, beats: 4, style: 'arp' },
+  { id: 'feuilles-mortes', title: 'Les feuilles mortes', artist: 'Joseph Kosma', level: 3, key: [7, 'minor'], bars: 'Cm7 F7 BbM7 EbM7 Am7b5 D7 Gm Gm', bpm: 100, beats: 4, style: 'ballad' },
+  { id: 'fly-me', title: 'Fly Me to the Moon', artist: 'Frank Sinatra', level: 3, key: [9, 'minor'], bars: 'Am7 Dm7 G7 CM7 FM7 Bm7b5 E7 Am', bpm: 120, beats: 4, style: 'ballad' },
+  { id: 'blues', title: 'Blues en do (12 mesures)', artist: 'grille de blues', level: 3, key: [0, 'major'], bars: 'C7 F7 C7 C7 F7 F7 C7 C7 G7 F7 C7 G7', video: false, bpm: 100, beats: 4, style: 'pulse' },
 ].map((s) => ({ video: true, ...s }));
 export const songById = (id) => SONGS.find((s) => s.id === id);
 
@@ -83,3 +83,26 @@ export function offsetFromFirst(held, first) {
 }
 
 export const romanOf = (ch, key) => analyze(ch, key).roman;
+
+/**
+ * La boucle à jouer au synthé, au tempo du morceau, avec un accompagnement simple :
+ * 'pulse' (l'accord sur chaque temps), 'ballad' (basse et accord sur le 1, accord sur le 3),
+ * 'arp' (arpège en croches). Ce n'est pas l'enregistrement, mais le rythme et la carrure sont là.
+ */
+export function loopSteps(ch) {
+  const { bpm = 90, beats = 4, style = 'ballad' } = ch.song;
+  const beat = 60 / bpm;
+  const steps = [];
+  ch.midis.forEach((m) => {
+    const bass = m[0], up = m.slice(1);
+    if (style === 'arp') {
+      const cyc = [bass, ...up, ...up.slice(0, -1).reverse()];
+      for (let i = 0; i < beats * 2; i++) steps.push({ midis: [cyc[i % cyc.length]], dur: beat / 2 });
+    } else if (style === 'pulse') {
+      for (let i = 0; i < beats; i++) steps.push({ midis: i % 2 === 0 ? m : up, dur: beat });
+    } else {
+      for (let i = 0; i < beats; i += 2) steps.push({ midis: i === 0 ? m : up, dur: beat * Math.min(2, beats - i) });
+    }
+  });
+  return steps;
+}

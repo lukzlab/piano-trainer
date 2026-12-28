@@ -1718,7 +1718,7 @@ function challengeLoop() {
   if (state.stop) state.stop();
   const my = ++loopSeq;
   d.looping = true;
-  state.stop = playSequence(d.data.midis.map((m) => ({ midis: m, dur: 1.5 })), null, () => {
+  state.stop = playSequence(C.loopSteps(d.data), null, () => {
     state.stop = null;
     setTimeout(() => {
       if (my === loopSeq && state.drill === d && d.looping && !d.done && !d.summary && state.view === 'drill') challengeLoop();

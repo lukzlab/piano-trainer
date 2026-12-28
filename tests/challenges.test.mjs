@@ -37,3 +37,12 @@ test('reprise transposée : le premier accord règle la tonalité', () => {
   assert.deepEqual(t.chords.slice(0, 4).map((x) => chordName(x, t.key)), ['D', 'A', 'Bm', 'G']);
   assert.equal(offsetFromFirst([50, 53, 57], c.chords[0]), null); // Dm : pas la bonne couleur
 });
+
+test('la boucle au synthé suit le tempo du morceau', async () => {
+  const { loopSteps } = await import('../js/challenges.js');
+  for (const s of SONGS) {
+    const c = makeChallenge(s);
+    const total = loopSteps(c).reduce((t, x) => t + x.dur, 0);
+    assert.ok(Math.abs(total - (c.bars.length * s.beats * 60) / s.bpm) < 0.01, s.id);
+  }
+});
