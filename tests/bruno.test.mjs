@@ -45,3 +45,14 @@ test('B°7 : la dominante choisie dépend de la tonalité', () => {
   assert.equal(rootlessDominant({ root: 11, quality: 'dim7' }, C).root, 7); // G7♭9 → C
   assert.equal(rootlessDominant({ root: 11, quality: 'dim7' }, { tonic: 3, mode: 'major' }).root, 10); // B♭7♭9 → E♭
 });
+
+test('F–A♭–B–D en Do mineur : B°7/F, la dominante G7♭9 sans G', async () => {
+  const { nameInKey } = await import('../js/theory.js');
+  const ch = nameInKey(identifyChord([53, 56, 59, 62]), Cm);
+  assert.equal(chordName(ch, Cm), 'B°7/F');
+  assert.equal(names(ch, Cm), 'B D F A♭');
+  const a = analyze(ch, Cm);
+  assert.deepEqual([a.roman, a.fn, a.rootless.quality], ['vii°7', 'dominante', '7b9']);
+  // B°/F (F B D) : G7 sans G
+  assert.equal(chordName(identifyChord([53, 59, 62]), Cm), 'B°/F');
+});

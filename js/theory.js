@@ -91,6 +91,14 @@ export const renderParts = (p, fr = false) => render(p.letterIdx, p.alter, fr);
 
 // Nombre de lettres entre la fondamentale et chaque intervalle (en demi-tons).
 const STEPS = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
+/** Nombre de lettres pour un intervalle, selon l'accord (la 7e diminuée s'écrit sur la 7e lettre). */
+function stepsFor(x, quality) {
+  if (x === 6 && quality === '7#11') return 3;
+  if (x === 8 && (quality === 'aug' || quality === 'aug7')) return 4;
+  if (x === 3 && quality === '7#9') return 1;
+  if (x === 9 && quality === 'dim7') return 6;
+  return STEPS[x];
+}
 
 /**
  * Nom de chaque note d'un accord, écrit depuis sa fondamentale : E7 en Do s'écrit
@@ -100,10 +108,7 @@ export function toneNames(ch, key, fr = false, rp = null) {
   const r = rp || chordRootParts(ch, key);
   const map = new Map();
   for (const x of Q[ch.quality].iv) {
-    let steps = STEPS[x];
-    if (x === 6 && ch.quality === '7#11') steps = 3;
-    if (x === 8 && (ch.quality === 'aug' || ch.quality === 'aug7')) steps = 4;
-    if (x === 3 && ch.quality === '7#9') steps = 1;
+    const steps = stepsFor(x, ch.quality);
     const p = pc(ch.root + x);
     const s = withLetter(p, (r.letterIdx + steps) % 7);
     map.set(p, s ? render(s.letterIdx, s.alter, fr) : prettify(PLAIN[p], fr));
@@ -116,7 +121,7 @@ export function toneNames(ch, key, fr = false, rp = null) {
 function spellingCost(ch, r) {
   let cost = 0;
   for (const x of Q[ch.quality].iv) {
-    const s = withLetter(pc(ch.root + x), (r.letterIdx + STEPS[x]) % 7);
+    const s = withLetter(pc(ch.root + x), (r.letterIdx + stepsFor(x, ch.quality)) % 7);
     if (!s) { cost += 6; continue; }
     cost += Math.abs(s.alter) + (Math.abs(s.alter) === 2 ? 4 : 0);
     if ((s.alter === -1 && [0, 3].includes(s.letterIdx)) || (s.alter === 1 && [2, 6].includes(s.letterIdx))) cost += 2;
@@ -416,3 +421,14 @@ export function scaleNoteNames(g, fr = false) {
 
 /** Nom d'une gamme trouvée : « La mineur harmonique », « Sol majeur ». */
 export const scaleName = (g, fr = false) => keyName(g.key, fr) + (g.harmonic ? ' harmonique' : '');
+
+/**
+ * Un accord diminué 7 a quatre noms possibles (ses quatre notes sont à égale distance).
+ * Dans une tonalité, on le nomme depuis la sensible de la dominante qu'il remplace :
+ * en Do mineur, F–A♭–B–D s'appelle B°7/F (G7♭9 sans G), pas F°7.
+ */
+export function nameInKey(ch, key) {
+  if (!ch || !key || ch.quality !== 'dim7') return ch;
+  const rl = rootlessDominant(ch, key);
+  return rl && rl.score > 0 ? { ...ch, root: pc(rl.root + 4) } : ch;
+}

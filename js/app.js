@@ -108,6 +108,7 @@ midi.on('pedal', (cc) => { if (state.view === 'song' && pedalOpt()[1].includes(c
 midi.on('status', () => { const el = $('.midi-dot'); if (el) renderMidiDot(el); });
 
 function setLive(ch) {
+  if (state.song) ch = T.nameInKey(ch, songKey(state.song));
   const same = state.live && state.live.root === ch.root && state.live.quality === ch.quality && state.live.bass === ch.bass;
   state.live = ch;
   if (!same && state.view === 'song') { renderLive(); renderWheelBox(); }
