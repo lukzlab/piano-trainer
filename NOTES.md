@@ -1,63 +1,81 @@
-# Piano Trainer — Commandes utiles
+# Piano Lab — aide-mémoire
 
-## Workflow quotidien
+## L'idée
 
-### Avant de commencer
+Étudier un morceau à partir de sa vidéo YouTube : on joue sur le clavier MIDI ce qu'on entend,
+l'appli nomme l'accord, le situe dans la tonalité (degré, fonction) et le range dans la grille,
+calé sur la vidéo. Au fil des morceaux, les formes qui reviennent apparaissent dans la bibliothèque.
+
+Sous la grille, les **paliers** la jazzifient pas à pas, sans toucher à la grille relevée :
+Telle quelle → 7e (septièmes) → 9e (couleurs : 9e, 6/9, 13e) → ii–V (dominantes ajoutées) →
+Triton (substitutions tritoniques). Toucher un accord l'explique, le fait entendre et allume
+ses touches (main gauche en bleu, main droite en cuivre). Le jouer juste affiche ✓.
+
+## Les fichiers
+
+| Fichier | Rôle |
+|---|---|
+| `index.html` | la page (vide : tout est construit par `js/app.js`) |
+| `css/app.css` | l'apparence |
+| `js/app.js` | les écrans : bibliothèque et étude d'un morceau |
+| `js/theory.js` | la théorie : nommer un accord, l'écrire juste, son degré, deviner la tonalité |
+| `js/jazz.js` | les paliers de jazzification, les voicings liés, « as-tu joué le bon accord ? » |
+| `js/examples.js` | les grilles d'exemple de la bibliothèque |
+| `js/wheel.js` | la boussole (cercle des quintes) |
+| `js/midi.js` | le clavier MIDI (notes tenues, pédales) |
+| `js/youtube.js` | le lecteur vidéo (vitesse, boucle A–B) |
+| `js/store.js` | la sauvegarde dans le navigateur + fichier de sauvegarde |
+| `js/audio.js` | le petit son pour écouter un accord |
+| `tests/` | les vérifications de la théorie et des paliers |
+| `vercel.json` | les règles de sécurité servies avec chaque page (ce qui peut se charger) |
+| `sw.js` | rend l'appli installable (plein écran, Partager → Piano Lab) ; ne met rien en cache et efface les copies hors ligne de l'ancienne version |
+
+## Tester sur le PC
+
+- Lancer : **Go Live** en bas à droite de VS Code (Live Server), puis ouvrir `http://127.0.0.1:5500`.
+- Sans clavier MIDI : cliquer les touches du clavier en bas de l'écran ou les cases du cercle.
+- Vérifier la théorie : `npm test` (il faut Node).
+
+## Publier
+
 ```bash
-git pull
-```
-Récupère la dernière version depuis GitHub.
-
-### Publier une modif sur Vercel
-```bash
-git add index.html
-git commit -m "description de ce que tu as changé"
+git add -A
+git commit -m "ce que tu as changé"
 git push
 ```
-30 secondes après le push, Vercel redéploie automatiquement.
 
----
+- Branche `master` : la version en ligne sur https://piano-trainer-dun.vercel.app
+- Branche `v2` : la nouvelle version ; Vercel lui donne une adresse d'aperçu à chaque envoi.
 
-## Commandes Git essentielles
+## Sécurité
 
-| Commande | Ce que ça fait |
-|---|---|
-| `git pull` | Récupère les dernières modifs depuis GitHub |
-| `git add index.html` | Sélectionne le fichier à envoyer |
-| `git commit -m "msg"` | Décrit ce que tu as changé |
-| `git push` | Envoie sur GitHub → déclenche Vercel |
-| `git status` | Voit ce qui a changé localement |
-| `git log --oneline` | Historique des commits |
+- Un seul relais serveur : `api/search.js` (recherche YouTube). La clé `YOUTUBE_API_KEY` reste sur Vercel,
+  le relais n'accepte que les appels venant du site lui-même, limite la requête à 100 caractères
+  et met chaque recherche en cache 24 h. L'API YouTube Data est gratuite : 10 000 unités par jour,
+  une recherche en coûte 100, soit environ 100 recherches nouvelles par jour ; au-delà, elle s'arrête
+  jusqu'au lendemain sans rien facturer, et l'appli propose « Chercher sur YouTube ».
+- Sans la clé (ou quota atteint), tout le reste fonctionne : lien collé ou partage depuis YouTube.
+- Les règles de `vercel.json` n'autorisent que le site lui-même, YouTube et les polices Google.
+  Si on ajoute un service externe un jour, il faudra l'y ajouter.
 
----
+## Sur la tablette
 
-## Live Server
+- Ouvrir l'adresse dans **Chrome**, menu ⋮ → « Installer l'application » (ou « Ajouter à l'écran d'accueil ») : l'appli s'ouvre alors en plein écran.
+- Une fois installée, Piano Lab apparaît dans le menu **Partager** de l'appli YouTube (`share_target` du manifeste) :
+  la vidéo partagée ouvre directement sa fiche, ou la reprend si elle y est déjà.
+- Clavier MIDI : le brancher en USB (adaptateur USB-C/OTG), puis accepter la demande d'accès MIDI.
+- Les morceaux sont gardés dans le navigateur de la tablette : penser à « Sauvegarder » de temps en temps
+  (un fichier qu'on peut « Restaurer » sur un autre appareil).
 
-- Lancer : clic sur **Go Live** en bas à droite de VS Code
-- URL locale : `http://127.0.0.1:5500`
-- Arrêter : clic sur le port affiché en bas à droite
+## S'exercer, gamme, exploration (retours du premier essai sur tablette)
 
----
-
-## Liens projet
-
-- Repo GitHub : https://github.com/lukzlab/piano-trainer
-- App en ligne : https://piano-trainer-dun.vercel.app
-- Proxy API : `api/claude.js` → Groq `llama-3.3-70b-versatile`
-
----
-
-## En cas de problème
-
-### Conflit au pull
-```bash
-git fetch origin
-git reset --hard origin/master
-```
-Réinitialise le dossier local sur la version GitHub (écrase les modifs locales non commitées).
-
-### Voir ce qui diffère
-```bash
-git diff index.html
-```
-
+- **Pédales** : par défaut, la pédale gauche (CC 67) et celle du milieu (CC 66) ajoutent l'accord ;
+  le bouton « Ajout : … » de la bibliothèque change ce choix (anciens réglages convertis).
+- **🎯 S'exercer** vise le premier accord du morceau ; chaque accord juste passe au suivant
+  (section suivante comprise). Un accord doit être *rejoué* après avoir été visé : deux accords
+  identiques de suite demandent deux frappes (`state.plays` / `state.armedAt`).
+- **Carte Gamme** : `T.guessScales` classe majeur, mineur naturel et mineur harmonique (seulement si
+  la sensible est jouée) d'après les 48 dernières notes ; les notes graves pèsent pour la tonique.
+  La boussole se cale sur la gamme trouvée, le clavier la montre par des pastilles.
+- **Partir de zéro** : morceau `free`, sans vidéo. Sans vidéo, la boussole prend la grande zone
+  et « Associer une vidéo » ouvre la recherche en panneau.

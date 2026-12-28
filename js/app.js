@@ -1,0 +1,922 @@
+// Piano Lab — étudier un morceau à partir de sa vidéo : on joue ce qu'on entend,
+// l'appli nomme l'accord, le situe dans la tonalité et le range dans la grille.
+import * as T from './theory.js';
+import * as midi from './midi.js';
+import * as store from './store.js';
+import { Player, parseVideoId } from './youtube.js';
+import { renderWheel } from './wheel.js';
+import { playChord, playSequence } from './audio.js';
+import * as J from './jazz.js';
+import { EXAMPLES } from './examples.js';
+
+const $ = (sel, el = document) => el.querySelector(sel);
+const app = $('#app');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fr = () => store.settings().fr;
+
+const SECTION_NAMES = ['Intro', 'Couplet', 'Pré-refrain', 'Refrain', 'Pont', 'Solo', 'Outro'];
+const PEDALS = [['lm', [67, 66], 'Pédale gauche ou milieu'], ['l', [67], 'Pédale gauche'], ['m', [66], 'Pédale du milieu'], ['s', [64], 'Pédale de sustain'], ['0', [], 'Aucune']];
+const OLD_PEDAL = { 67: 'lm', 66: 'm', 64: 's', 0: '0' }; // anciens réglages (un seul numéro)
+function pedalOpt() {
+  const st = store.settings();
+  if (typeof st.pedal === 'number') { st.pedal = OLD_PEDAL[st.pedal] || 'lm'; store.save(); }
+  return PEDALS.find((p) => p[0] === st.pedal) || PEDALS[0];
+}
+const FN_CLASS = { tonique: 'fn-t', 'sous-dominante': 'fn-sd', dominante: 'fn-d' };
+
+const state = {
+  view: null,
+  song: null,
+  player: null,
+  section: 0,
+  selected: null, // {s, i}
+  live: null,
+  held: [],
+  tick: null,
+  hint: [], // touches à allumer sur le clavier (accord choisi ou en lecture)
+  hintNames: null, // leur nom, écrit depuis la fondamentale de l'accord
+  stop: null, // arrête la lecture de la section
+  playing: null, // {s, i} accord en cours de lecture
+  ok: null, // {s, i} accord réussi au clavier
+  plays: 0, // compteur des accords et notes joués
+  armedAt: 0, // l'accord visé doit être joué après ce compte (pas déjà tenu)
+  scaleMode: false, // la carte du haut cherche la gamme au lieu de nommer l'accord
+  played: [], // dernières notes jouées, pour deviner la gamme
+};
+const level = () => (state.song && songKey(state.song) ? store.settings().level || 0 : 0);
+const BEAT = 0.75; // secondes par temps à l'écoute
+
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+const fmtTime = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const allChords = (song) => song.sections.flatMap((s) => s.chords);
+const songKey = (song) => song.key || T.guessKeys(allChords(song))[0] || null;
+
+function fnClass(a) {
+  if (!a) return '';
+  if (a.kind === 'diatonique') return FN_CLASS[a.fn] || 'fn-t';
+  return a.kind === 'dominante-secondaire' ? 'fn-sec' : 'fn-col';
+}
+const fnLabel = (a) => (a.kind === 'diatonique' ? a.fn : a.kind === 'dominante-secondaire' ? 'dominante secondaire' : a.kind);
+
+/** Chiffre romain réduit à l'essentiel, pour comparer les formes entre morceaux. */
+function coreRoman(ch, key) {
+  const a = T.analyze(ch, key);
+  if (a.roman.includes('/')) return 'V/' + a.roman.split('/')[1];
+  const m = a.roman.match(/^[♭♯]?(VII|VI|V|IV|III|II|I|vii|vi|v|iv|iii|ii|i)/);
+  const dim = ['dim', 'dim7', 'm7b5'].includes(ch.quality) ? '°' : '';
+  return (m ? m[0] : a.roman) + dim;
+}
+
+function sectionRomans(sec, key) {
+  const out = [];
+  for (const ch of sec.chords) { const r = coreRoman(ch, key); if (out[out.length - 1] !== r) out.push(r); }
+  return out;
+}
+
+// ───────────────────────────────────────────── MIDI
+
+let settleTimer = null;
+midi.on('notes', (notes, kind) => {
+  const before = new Set(state.held);
+  state.held = notes;
+  clearTimeout(settleTimer);
+  if (kind === 'on') {
+    state.plays++;
+    notes.filter((n) => !before.has(n)).forEach((n) => state.played.push(n));
+    if (state.played.length > 48) state.played.splice(0, state.played.length - 48);
+    if (state.scaleMode && state.view === 'song') { renderLive(); renderWheelBox(); }
+    const ch = T.identifyChord(notes);
+    if (ch) setLive(ch);
+    checkTarget();
+  } else if (notes.length >= 3) {
+    // Une note relâchée en gardant les autres (jeu lié) : si la main reste posée, c'est le nouvel accord.
+    settleTimer = setTimeout(() => {
+      const ch = T.identifyChord(midi.heldNotes());
+      if (ch && midi.heldNotes().length >= 3) { state.plays++; setLive(ch); checkTarget(); }
+    }, 250);
+  }
+  if (state.view === 'song') renderKeys();
+});
+midi.on('pedal', (cc) => { if (state.view === 'song' && pedalOpt()[1].includes(cc)) addLive(); });
+midi.on('status', () => { const el = $('.midi-dot'); if (el) renderMidiDot(el); });
+
+function setLive(ch) {
+  const same = state.live && state.live.root === ch.root && state.live.quality === ch.quality && state.live.bass === ch.bass;
+  state.live = ch;
+  if (!same && state.view === 'song') { renderLive(); renderWheelBox(); }
+}
+
+/** L'accord choisi dans la grille est-il celui que tu joues ? Si oui, on passe au suivant. */
+function checkTarget() {
+  const sel = state.selected;
+  if (state.view !== 'song' || !sel || !state.items) return;
+  const it = state.items[sel.s] && state.items[sel.s][sel.i];
+  if (!it || state.plays <= state.armedAt || !J.matches(state.held, it.ch)) return;
+  const key = songKey(state.song);
+  state.ok = { ...sel };
+  state.armedAt = state.plays;
+  const next = nextItem(sel);
+  if (next) {
+    state.selected = next;
+    state.section = next.s;
+    setHint(state.items[next.s][next.i]);
+    toast('✓ ' + itemName(it, key) + '   ·   ensuite : ' + itemName(state.items[next.s][next.i], key));
+  } else toast('✓ ' + itemName(it, key) + ' : tout est joué, bravo !');
+  renderGrid(); renderWheelBox(); renderKeys();
+}
+
+/** L'accord qui suit dans la grille (en passant à la section suivante), ou null à la fin. */
+function nextItem({ s, i }) {
+  if (i + 1 < state.items[s].length) return { s, i: i + 1 };
+  for (let k = s + 1; k < state.items.length; k++) if (state.items[k].length) return { s: k, i: 0 };
+  return null;
+}
+
+/** S'exercer : on vise le premier accord du morceau, puis chaque accord juste passe au suivant. */
+function practice() {
+  const s = state.items.findIndex((x) => x.length);
+  if (s < 0) { toast('La grille est vide'); return; }
+  state.section = s;
+  state.selected = { s, i: 0 };
+  state.ok = null;
+  state.armedAt = state.plays;
+  setHint(state.items[s][0]);
+  toast('Joue les accords dans l’ordre : chaque accord juste passe au suivant');
+  renderGrid(); renderWheelBox(); renderKeys();
+}
+
+function renderMidiDot(el) {
+  const s = midi.getStatus();
+  const txt = { ready: 'Clavier MIDI', none: 'Pas de clavier', denied: 'MIDI refusé', unsupported: 'MIDI indisponible', waiting: 'MIDI…', off: 'MIDI' }[s];
+  el.className = 'midi-dot ' + s;
+  el.textContent = txt;
+  el.title = s === 'unsupported' ? 'Ce navigateur ne lit pas le MIDI : utilise Chrome.' : '';
+}
+
+// ───────────────────────────────────────────── bibliothèque
+
+function showLibrary() {
+  leaveSong();
+  state.view = 'library';
+  const list = store.songs();
+  const cards = list.map((s) => {
+    const key = songKey(s);
+    const n = allChords(s).length;
+    const romans = key ? s.sections.filter((x) => x.chords.length).map((x) => x.name + ' : ' + sectionRomans(x, key).join(' ')).join('   ·   ') : '';
+    return `<div class="song-card" data-open="${s.id}" role="button" tabindex="0">
+      ${s.videoId ? `<img src="https://i.ytimg.com/vi/${esc(s.videoId)}/mqdefault.jpg" alt="" loading="lazy">` : '<div class="thumb-none">♪</div>'}
+      <div style="min-width:0">
+        <div class="song-title">${esc(s.title)}</div>
+        <div class="song-meta">${key ? T.keyName(key, fr()) : 'tonalité à trouver'} · ${n} accord${n > 1 ? 's' : ''}</div>
+        ${romans ? `<div class="song-romans">${esc(romans)}</div>` : ''}
+      </div>
+      <button class="song-del" data-del="${s.id}" aria-label="Supprimer">✕</button>
+    </div>`;
+  }).join('');
+
+  app.innerHTML = `<div class="library">
+    <div class="lib-head">
+      <div>
+        <div class="brand">Piano <em>Lab</em></div>
+        <div class="tagline">Joue ce que tu entends. Comprends ce que tu joues.</div>
+      </div>
+      <div class="lib-tools">
+        <span class="midi-dot"></span>
+        <button class="btn small" id="b-notation">${fr() ? 'Do Ré Mi' : 'C D E'}</button>
+        <button class="btn small" id="b-pedal">Ajout : ${pedalOpt()[2].toLowerCase()}</button>
+        <button class="btn small" id="b-export">Sauvegarder</button>
+        <label class="btn small">Restaurer<input type="file" accept="application/json" id="b-import" hidden></label>
+      </div>
+    </div>
+    <form class="new-song finder" id="new-song">
+      <input id="yt-link" type="search" enterkeyhint="search" placeholder="Cherche un morceau, ou colle un lien YouTube" autocomplete="off">
+      <button class="btn primary">Chercher</button>
+      <button type="button" class="btn" id="b-blank" title="Un morceau sans vidéo, pour explorer librement">Partir de zéro</button>
+    </form>
+    <div class="results" id="lib-results" hidden></div>
+    <div class="lib-cols">
+      <div>
+        <div class="h2">Mes morceaux</div>
+        ${cards || `<div class="empty">Aucun morceau pour l’instant.<br>Cherche une vidéo que tu veux apprendre : tu joueras les accords en l’écoutant, et l’appli les notera pour toi.</div>`}
+        ${renderExamples()}
+      </div>
+      <div>${renderForms()}</div>
+    </div>
+  </div>`;
+
+  renderMidiDot($('.midi-dot'));
+  bindFinder($('#new-song'), $('#lib-results'), (v) => studyVideo(v.id, v.title));
+  $('#b-blank').onclick = () => {
+    const d = new Date();
+    const song = store.addSong({ title: 'Exploration du ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }), free: true });
+    location.hash = '#/morceau/' + song.id;
+  };
+  app.querySelectorAll('[data-example]').forEach((el) => {
+    el.onclick = () => {
+      const ex = EXAMPLES.find((x) => x.id === el.dataset.example);
+      const song = store.addSong({ title: ex.title, videoId: null, key: ex.key, example: ex.id, sections: ex.sections });
+      location.hash = '#/morceau/' + song.id;
+    };
+  });
+  app.querySelectorAll('[data-open]').forEach((el) => {
+    el.onclick = (e) => { if (!e.target.closest('[data-del]')) location.hash = '#/morceau/' + el.dataset.open; };
+  });
+  app.querySelectorAll('[data-del]').forEach((el) => {
+    el.onclick = () => {
+      const s = store.getSong(el.dataset.del);
+      if (confirm('Supprimer « ' + s.title + ' » ?')) { store.removeSong(s.id); showLibrary(); }
+    };
+  });
+  $('#b-notation').onclick = () => { store.settings().fr = !fr(); store.save(); showLibrary(); };
+  $('#b-pedal').onclick = () => {
+    const i = PEDALS.indexOf(pedalOpt());
+    store.settings().pedal = PEDALS[(i + 1) % PEDALS.length][0];
+    store.save(); showLibrary();
+  };
+  $('#b-export').onclick = () => store.exportFile();
+  $('#b-import').onchange = async (e) => {
+    try { const n = await store.importFile(e.target.files[0]); toast(n + ' morceau(x) restauré(s)'); showLibrary(); }
+    catch (err) { toast(err.message); }
+  };
+}
+
+/** Des grilles déjà relevées, pour découvrir l'appli et les paliers du jazz. */
+function renderExamples() {
+  const have = new Set(store.songs().map((s) => s.example).filter(Boolean));
+  const list = EXAMPLES.filter((x) => !have.has(x.id));
+  if (!list.length) return '';
+  return `<div class="h2" style="margin-top:26px">Exemples à explorer</div>
+    <div class="examples">${list.map((x) => `<button class="example" data-example="${x.id}">
+      <b>${esc(x.title)}</b><span>${esc(x.blurb)}</span></button>`).join('')}</div>`;
+}
+
+/** Les enchaînements qui reviennent d'un morceau à l'autre. */
+function renderForms() {
+  const map = new Map();
+  for (const song of store.songs()) {
+    const key = songKey(song);
+    if (!key) continue;
+    for (const sec of song.sections) {
+      const r = sectionRomans(sec, key);
+      for (const n of [4, 3]) {
+        for (let i = 0; i + n <= r.length; i++) {
+          const g = r.slice(i, i + n).join(' – ');
+          if (!map.has(g)) map.set(g, { n, songs: new Set(), count: 0 });
+          const e = map.get(g); e.songs.add(song.title); e.count++;
+        }
+      }
+    }
+  }
+  const items = [...map.entries()]
+    .sort((a, b) => b[1].songs.size - a[1].songs.size || b[1].n - a[1].n || b[1].count - a[1].count)
+    .filter(([, e]) => e.songs.size > 1 || e.count > 1)
+    .filter(([g, e], idx, arr) => e.n === 4 || !arr.some(([g2, e2]) => e2.n === 4 && g2.includes(g) && e2.songs.size >= e.songs.size))
+    .slice(0, 8);
+  const howto = `<div class="howto">
+    <b>Comment ça marche</b><br>
+    1. Cherche une vidéo ici et lance-la. Depuis l’appli YouTube, tu peux aussi faire « Partager → Piano Lab ».<br>
+    2. Joue sur ton clavier l’accord que tu entends : l’appli le nomme et te dit son rôle.<br>
+    3. Appuie sur la pédale choisie (ou sur « Ajouter ») : l’accord rejoint la grille, calé sur la vidéo.<br>
+    4. Au fil des morceaux, les formes qui reviennent apparaissent ici.</div>`;
+  if (!items.length) return `<div class="forms"><div class="h2">Formes rencontrées</div><div class="form-songs">Les enchaînements qui reviennent, dans un morceau ou d’un morceau à l’autre, apparaîtront ici.</div>${howto}</div>`;
+  return `<div class="forms"><div class="h2">Formes rencontrées</div>${items.map(([g, e]) =>
+    `<div class="form-row"><span class="form-count">${e.songs.size > 1 ? e.songs.size + ' morceaux' : '×' + e.count}</span><div class="form-romans">${esc(g)}</div><div class="form-songs">${esc([...e.songs].join(' · '))}</div></div>`).join('')}${howto}</div>`;
+}
+
+// ───────────────────────────────────────────── écran morceau
+
+function leaveSong() {
+  if (state.stop) state.stop();
+  state.played = [];
+  if (state.player) state.player.destroy();
+  clearInterval(state.tick);
+  state.player = null;
+  state.song = null;
+  state.selected = null;
+  state.items = null;
+  setHint(null);
+  state.ok = null;
+}
+
+/** Associer (ou changer) la vidéo d'un morceau. */
+const videoForm = (msg, q = '') => `<div class="video-msg"><div>${msg}</div>
+  <form class="attach finder" id="attach"><input type="search" enterkeyhint="search" value="${esc(q)}" placeholder="Cherche une version, ou colle un lien" autocomplete="off">
+  <button class="btn primary">Chercher</button></form>
+  <div class="results compact" id="attach-results" hidden></div></div>`;
+
+function bindVideoForm(song) {
+  const f = $('#attach');
+  if (!f) return;
+  bindFinder(f, $('#attach-results'), (v) => {
+    if (v.id === song.videoId) { toast('C’est déjà la vidéo de ce morceau'); return; }
+    const timed = allChords(song).some((c) => c.t != null);
+    if (song.videoId && timed && !confirm('Changer de vidéo ?\n\nTa grille est gardée, mais les repères de temps des accords (le saut vers la vidéo) correspondaient à l’ancienne version : ils seront effacés.')) return;
+    if (song.videoId) allChords(song).forEach((c) => { c.t = null; });
+    song.videoId = v.id;
+    if (song.title === 'Nouveau morceau' && v.title) song.title = v.title;
+    store.touch(song); openSong(song.id);
+  });
+}
+
+// ───────────────────────────────────────────── trouver une vidéo
+
+/** Le morceau d'une vidéo : celui de la bibliothèque s'il existe déjà, sinon un nouveau. */
+function songForVideo(id, title) {
+  const had = store.songs().find((s) => s.videoId === id);
+  if (had) toast('Déjà dans tes morceaux : je l’ouvre');
+  return had || store.addSong({ videoId: id, title: title || null });
+}
+
+function studyVideo(id, title) {
+  location.hash = '#/morceau/' + songForVideo(id, title).id;
+}
+
+const ytSearchUrl = (q) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+
+/** Champ unique : un lien ouvre la vidéo, des mots lancent une recherche dans l'appli. */
+function bindFinder(form, box, onPick) {
+  const input = form.querySelector('input');
+  let last = null;
+  input.oninput = () => { if (!input.value.trim()) { box.hidden = true; box.innerHTML = ''; } };
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    const id = parseVideoId(text);
+    if (id) { onPick({ id, title: null }); return; }
+    if (/^https?:\/\//i.test(text)) { toast('Ce lien YouTube n’est pas reconnu'); return; }
+    input.blur(); // referme le clavier de la tablette pour voir les résultats
+    box.hidden = false;
+    box.innerHTML = '<div class="results-msg">Recherche…</div>';
+    const ask = (last = text);
+    let items = null, why = '';
+    try {
+      const r = await fetch('/api/search?q=' + encodeURIComponent(text));
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) items = d.items || [];
+      else why = d.error === 'quota' ? 'Le quota de recherche du jour est atteint.' : 'La recherche intégrée n’est pas disponible.';
+    } catch { why = 'Pas de connexion.'; }
+    if (ask !== last) return; // une autre recherche a été lancée entre-temps
+    if (!items) {
+      box.innerHTML = `<div class="results-msg">${why}
+        <a class="btn small" href="${ytSearchUrl(text)}" target="_blank" rel="noopener">Chercher sur YouTube</a>
+        <span>Puis partage la vidéo vers Piano Lab, ou colle son lien ici.</span></div>`;
+      return;
+    }
+    if (!items.length) {
+      box.innerHTML = `<div class="results-msg">Aucune vidéo trouvée pour « ${esc(text)} ».</div>`;
+      return;
+    }
+    box.innerHTML = `<div class="results-head"><span>Touche une vidéo pour l’étudier</span>
+        <button type="button" class="btn small" data-close>Fermer</button></div>
+      <div class="results-grid">${items.map((v, i) => `<button type="button" class="result" data-i="${i}">
+        <img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy">
+        <b>${esc(v.title)}</b><span>${esc(v.channel)}</span></button>`).join('')}</div>`;
+    box.querySelector('[data-close]').onclick = () => { box.hidden = true; box.innerHTML = ''; };
+    box.querySelectorAll('[data-i]').forEach((el) => { el.onclick = () => onPick(items[+el.dataset.i]); });
+  };
+}
+
+/** Vidéo partagée depuis l'appli YouTube (Partager → Piano Lab) : elle arrive dans l'adresse. */
+function takeShared() {
+  const p = new URLSearchParams(location.search);
+  const raw = [p.get('url'), p.get('text'), p.get('title')].filter(Boolean).join(' ');
+  if (!raw) return;
+  const id = parseVideoId(raw.match(/https?:\/\/\S+/)?.[0] || raw);
+  if (!id) { history.replaceState(null, '', '/'); toast('Ce partage ne contient pas de vidéo YouTube'); return; }
+  const t = p.get('title');
+  const song = songForVideo(id, t && !/https?:\/\//.test(t) ? t.trim() : null);
+  history.replaceState(null, '', '/#/morceau/' + song.id); // route() l'ouvre juste après
+}
+
+function openSong(id) {
+  leaveSong();
+  const song = store.getSong(id);
+  state.view = 'song';
+  state.song = song;
+  state.section = song.sections.length - 1;
+
+  const nv = !song.videoId; // sans vidéo : la boussole prend la grande zone
+  app.innerHTML = `<div class="song${nv ? ' novideo' : ''}">
+    <div class="topbar">
+      <button class="btn ghost icon-btn" id="b-back" aria-label="Retour aux morceaux">←</button>
+      <button class="title" id="b-title" title="Renommer">${esc(song.title)}</button>
+      <button class="btn small" id="b-video">${nv ? 'Associer une vidéo' : 'Changer de vidéo'}</button>
+      <button class="btn key-btn" id="b-key"></button>
+      <span class="midi-dot"></span>
+    </div>
+    <div class="video-col">
+      <div class="video-box">${nv ? '<div class="wheel-box big" id="wheel"></div>' : '<div class="video-fit"><div id="yt"></div></div>'}<div class="attach-panel" id="attach-panel" hidden></div></div>
+      <div class="transport">
+        <button class="btn icon-btn" data-t="back">⟲<small style="font-size:11px">5</small></button>
+        <button class="btn icon-btn play" data-t="play">▶</button>
+        <button class="btn icon-btn" data-t="fwd"><small style="font-size:11px">5</small>⟳</button>
+        <span class="time" id="t-time">0:00</span>
+        <span class="sep"></span>
+        <button class="btn small" data-rate="0.5">×0,5</button>
+        <button class="btn small" data-rate="0.75">×0,75</button>
+        <button class="btn small on" data-rate="1">×1</button>
+        <span class="sep"></span>
+        <button class="btn small" data-t="a">A</button>
+        <button class="btn small" data-t="b">B</button>
+        <button class="btn small" data-t="loop" id="t-loop">Boucle</button>
+      </div>
+    </div>
+    <div class="live-col">
+      ${nv ? '' : '<div class="wheel-box" id="wheel"></div>'}
+      <div class="live" id="live"></div>
+      ${nv ? `<div class="side-help">${song.free
+        ? '<b>Exploration libre.</b> Joue un accord : la carte le nomme, la boussole le place. Ajoute-le avec la pédale ou « + Ajouter ».<br><br>Passe la carte sur <b>Gamme</b> et improvise : la boussole se cale sur la gamme que tu joues.'
+        : '<b>Grille d’exemple.</b> « ▶ Écouter » la joue, « 🎯 S’exercer » te fait jouer chaque accord dans l’ordre.<br><br>Les paliers <b>7e → Triton</b> la jazzifient pas à pas. Associe une vidéo en haut quand tu veux.'}</div>` : ''}
+    </div>
+    <div class="grid-area">
+      <div class="grid-bar" id="grid-bar"></div>
+      <div class="grid-rows" id="grid-rows"></div>
+    </div>
+    <div class="keys" id="keys"></div>
+  </div>`;
+
+  renderMidiDot($('.midi-dot'));
+  $('#b-back').onclick = () => { location.hash = '#/'; };
+  $('#b-title').onclick = () => {
+    const t = prompt('Titre du morceau', song.title);
+    if (t && t.trim()) { song.title = t.trim(); store.touch(song); $('#b-title').textContent = song.title; }
+  };
+  $('#b-key').onclick = openKeyMenu;
+  $('#b-video').onclick = () => {
+    const p = $('#attach-panel');
+    p.hidden = !p.hidden;
+    if (p.hidden) { p.innerHTML = ''; return; }
+    if (state.player && state.player.playing()) state.player.toggle();
+    const q = song.free && nv ? '' : nv ? song.title + ' piano' : song.title;
+    p.innerHTML = videoForm(nv ? '<b>Associer une vidéo</b><br><span>Cherche une version que tu aimes, ou colle son lien.</span>'
+      : '<b>Changer de vidéo</b><br><span>Cherche une autre version du morceau, ou colle son lien. Ta grille est gardée.</span>', q)
+        + '<button class="btn small ghost panel-close" aria-label="Fermer">✕</button>';
+    p.querySelector('.panel-close').onclick = () => { p.hidden = true; p.innerHTML = ''; };
+    bindVideoForm(song);
+  };
+  if (!nv) state.player = new Player($('#yt'), song.videoId, {
+    onTitle: (t) => { if (song.title === 'Nouveau morceau') { song.title = t; store.touch(song); $('#b-title').textContent = t; } },
+    onState: renderTransport,
+    onError: (code) => {
+      const why = code === 101 || code === 150 ? 'Le propriétaire de cette vidéo interdit de la lire hors de YouTube.<br><span>Cherche une autre version du morceau et colle son lien :</span>' : 'La vidéo ne peut pas être lue (code ' + code + ').';
+      $('.video-fit').insertAdjacentHTML('beforeend', videoForm(why));
+      bindVideoForm(song);
+    },
+  });
+  app.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => transport(b.dataset.t); });
+  app.querySelectorAll('[data-rate]').forEach((b) => {
+    b.onclick = () => {
+      if (!state.player) return;
+      state.player.rate(+b.dataset.rate);
+      app.querySelectorAll('[data-rate]').forEach((x) => x.classList.toggle('on', x === b));
+    };
+  });
+  if (!song.videoId) $('.transport').hidden = true;
+  state.tick = setInterval(renderTransport, 250);
+
+  fitVideo();
+  renderAll();
+}
+
+function renderAll() {
+  if (state.view !== 'song') return;
+  renderKeyBtn(); renderLive(); renderGrid(); renderWheelBox(); renderKeys();
+}
+
+function fitVideo() {
+  // la boussole est carrée : sa largeur suit la hauteur disponible
+  const wb = $('.live-col > .wheel-box');
+  if (wb) wb.style.width = Math.min(wb.parentElement.clientHeight - 12, 520) + 'px';
+  const box = $('.video-box'), fit = $('.video-fit');
+  if (!box || !fit) return;
+  const w = Math.min(box.clientWidth, (box.clientHeight * 16) / 9);
+  fit.style.width = w + 'px';
+  fit.style.height = (w * 9) / 16 + 'px';
+}
+window.addEventListener('resize', () => { fitVideo(); if (state.view === 'song') renderKeys(); });
+
+function transport(cmd) {
+  const p = state.player;
+  if (!p) return;
+  if (cmd === 'play') p.toggle();
+  if (cmd === 'back') p.seek(p.time() - 5);
+  if (cmd === 'fwd') p.seek(p.time() + 5);
+  if (cmd === 'a') { p.loop.a = p.time(); if (p.loop.b !== null && p.loop.b <= p.loop.a) p.loop.b = null; toast('Début de boucle : ' + fmtTime(p.loop.a)); }
+  if (cmd === 'b') {
+    if (p.loop.a === null || p.time() <= p.loop.a) { toast('Place d’abord le début (A)'); return; }
+    p.loop.b = p.time(); p.loop.on = true; p.seek(p.loop.a);
+    toast('Boucle ' + fmtTime(p.loop.a) + ' → ' + fmtTime(p.loop.b));
+  }
+  if (cmd === 'loop') {
+    if (p.loop.a === null || p.loop.b === null) { toast('Place A puis B pendant la lecture'); return; }
+    p.loop.on = !p.loop.on;
+  }
+  renderTransport();
+}
+
+function renderTransport() {
+  const p = state.player;
+  if (!p || state.view !== 'song') return;
+  const play = $('[data-t="play"]');
+  if (play) play.textContent = p.playing() ? '❚❚' : '▶';
+  const t = $('#t-time');
+  if (t) t.textContent = fmtTime(p.time()) + ' / ' + fmtTime(p.duration());
+  const l = $('#t-loop');
+  if (l) {
+    l.classList.toggle('on', p.loop.on);
+    l.textContent = p.loop.a !== null && p.loop.b !== null ? 'Boucle ' + fmtTime(p.loop.a) + '–' + fmtTime(p.loop.b) : 'Boucle';
+  }
+}
+
+function renderKeyBtn() {
+  const song = state.song;
+  const key = songKey(song);
+  $('#b-key').innerHTML = key ? `${T.keyName(key, fr())}<small>${song.key ? '' : 'auto'}</small>` : 'Tonalité <small>à trouver</small>';
+}
+
+function openKeyMenu() {
+  const song = state.song;
+  const btn = $('#b-key').getBoundingClientRect();
+  const scrim = document.createElement('div');
+  scrim.className = 'pop-scrim';
+  const pop = document.createElement('div');
+  pop.className = 'pop';
+  const guess = T.guessKeys(allChords(song)).slice(0, 3);
+  const keyBtn = (k) => `<button class="btn ${song.key && song.key.tonic === k.tonic && song.key.mode === k.mode ? 'on' : ''}" data-k="${k.tonic},${k.mode}">${T.keyName(k, fr())}</button>`;
+  const order = [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5];
+  pop.innerHTML = `
+    <div class="row"><button class="btn small ${song.key ? '' : 'on'}" data-k="auto">Auto${guess[0] ? ' : ' + T.keyName(guess[0], fr()) : ''}</button>
+    ${guess.slice(1).map((k) => `<span style="color:var(--text3);font-size:13px;align-self:center">ou ${T.keyName(k, fr())} ?</span>`).join('')}</div>
+    <div class="h2">Majeur</div><div class="key-grid">${order.map((t) => keyBtn({ tonic: t, mode: 'major' })).join('')}</div>
+    <div class="h2" style="margin-top:12px">Mineur</div><div class="key-grid">${order.map((t) => keyBtn({ tonic: T.pc(t + 9), mode: 'minor' })).join('')}</div>`;
+  document.body.append(scrim, pop);
+  pop.style.top = btn.bottom + 6 + 'px';
+  pop.style.left = Math.max(8, Math.min(window.innerWidth - pop.offsetWidth - 8, btn.right - pop.offsetWidth)) + 'px';
+  const close = () => { scrim.remove(); pop.remove(); };
+  scrim.onclick = close;
+  pop.querySelectorAll('[data-k]').forEach((b) => {
+    b.onclick = () => {
+      if (b.dataset.k === 'auto') song.key = null;
+      else { const [t, m] = b.dataset.k.split(','); song.key = { tonic: +t, mode: m }; }
+      store.touch(song); close(); renderAll();
+    };
+  });
+}
+
+/** Gamme devinée à partir des notes jouées (null s'il n'y a rien à deviner). */
+function scaleGuess() {
+  const g = T.guessScales(state.played);
+  if (!g.length) return null;
+  const best = g[0];
+  const same = (a, b) => a.key.tonic === b.key.tonic && a.key.mode === b.key.mode && a.harmonic === b.harmonic;
+  const alts = g.slice(1).filter((x) => x.score >= best.score - 12 && !same(x, best)).slice(0, 2);
+  return { best, alts, distinct: new Set(state.played.map(T.pc)).size };
+}
+const wheelKey = () => (state.scaleMode && scaleGuess() ? scaleGuess().best.key : songKey(state.song));
+
+function renderLive() {
+  const el = $('#live');
+  if (!el) return;
+  const modes = `<div class="live-mode" role="group" aria-label="Ce que la carte cherche">
+    <button class="${state.scaleMode ? '' : 'on'}" data-mode="chord">Accord</button><button class="${state.scaleMode ? 'on' : ''}" data-mode="scale">Gamme</button></div>`;
+  const pedal = pedalOpt()[1].length ? '<small>ou pédale</small>' : '';
+  const side = state.scaleMode
+    ? `<div class="scale-actions"><button class="btn small" data-sa="use" title="Prendre cette gamme comme tonalité du morceau">Utiliser</button><button class="btn small ghost" data-sa="clear" title="Oublier les notes jouées">Effacer</button></div>`
+    : `<button class="btn primary add-btn" id="b-add" title="Ajouter l’accord joué à la grille">+ Ajouter${pedal}</button>`;
+  el.innerHTML = `<div class="live-body"></div><div class="live-side">${modes}${side}</div>`;
+  const body = el.querySelector('.live-body');
+  if (state.scaleMode) renderScaleCard(body, el);
+  else { renderChordCard(body); el.querySelector('#b-add').onclick = addLive; }
+  el.querySelectorAll('[data-mode]').forEach((b) => {
+    b.onclick = () => {
+      state.scaleMode = b.dataset.mode === 'scale';
+      renderLive(); renderWheelBox(); renderKeys();
+    };
+  });
+}
+
+function renderScaleCard(el, card) {
+  const sg = scaleGuess();
+  card.querySelector('.scale-actions').hidden = !sg;
+  if (!sg) {
+    el.innerHTML = `<div class="live-name placeholder">Improvise sur la musique : d’après les notes que tu joues, je cherche la gamme.</div>`;
+    return;
+  }
+  const { best, alts, distinct } = sg;
+  const names = T.scaleNoteNames(best, fr());
+  const heard = new Set(state.played.map(T.pc));
+  const outNames = best.out.map((p) => T.spell(p, best.key, fr()));
+  el.innerHTML = `<div class="live-name scale-name">${esc(T.scaleName(best, fr()))}</div>
+    <div class="scale-notes">${names.map((n, i) => `<span class="${heard.has(best.pcs[i]) ? 'hit' : ''}${i === 0 ? ' tonic' : ''}">${esc(n)}</span>`).join('')}</div>
+    <div class="live-sub">${distinct < 5 ? 'À confirmer : joue encore quelques notes. ' : ''}${alts.length ? 'Ou bien : ' + alts.map((x) => esc(T.scaleName(x, fr()))).join(' · ') : ''}${outNames.length ? (alts.length || distinct < 5 ? '<br>' : '') + 'Hors gamme : ' + outNames.map(esc).join(' ') : ''}</div>`;
+  card.querySelector('[data-sa="use"]').onclick = () => {
+    state.song.key = { ...best.key };
+    store.touch(state.song);
+    toast('Tonalité du morceau : ' + T.keyName(best.key, fr()));
+    renderAll();
+  };
+  card.querySelector('[data-sa="clear"]').onclick = () => { state.played = []; renderLive(); renderWheelBox(); renderKeys(); };
+}
+
+function renderChordCard(el) {
+  const ch = state.live;
+  if (!ch) {
+    const s = midi.getStatus();
+    el.innerHTML = `<div class="live-name placeholder">${s === 'ready'
+      ? 'Joue l’accord que tu entends.'
+      : 'Branche ton clavier MIDI, ou touche le cercle ou les touches en bas.'}</div>`;
+    return;
+  }
+  const key = songKey(state.song);
+  const a = key && T.analyze(ch, key);
+  const names = T.toneNames(ch, key, fr());
+  const notes = T.chordPcs(ch).map((p) => names.get(p)).join(' · ');
+  el.innerHTML = `<div class="live-name">${esc(T.chordName(ch, key, fr()))}</div>
+    ${a ? `<div class="live-roman ${fnClass(a)}">${esc(a.roman)} <span>${esc(fnLabel(a))}</span></div>` : ''}
+    <div class="live-sub">${a && a.note ? esc(a.note) + ' · ' : ''}${notes}</div>`;
+}
+
+function renderWheelBox() {
+  const el = $('#wheel');
+  if (!el) return;
+  const items = state.items && state.items[state.section];
+  const path = items ? items.map((it) => it.ch) : state.song.sections[state.section].chords;
+  el.innerHTML = renderWheel({ key: wheelKey(), live: state.live, path: path.slice(-12), fr: fr() });
+  el.querySelectorAll('.seg').forEach((seg) => {
+    seg.onclick = () => {
+      const ch = { root: +seg.dataset.root, quality: seg.dataset.quality };
+      ch.bass = ch.root;
+      setLive(ch);
+      playChord(J.voice(ch));
+    };
+  });
+}
+
+// ───────────────────────────────────────────── grille, telle quelle ou jazzifiée
+
+/** Les accords d'une section au palier choisi, chacun avec ses notes sous les doigts. */
+function sectionItems(s) {
+  const items = J.jazzify(state.song.sections[s].chords, songKey(state.song), level(), fr());
+  const v = J.voiceAll(items.map((it) => it.ch));
+  items.forEach((it, k) => { it.midis = v[k]; });
+  return items;
+}
+const itemName = (it, key) => it.name || T.chordName(it.ch, key, fr());
+function itemInfo(it, key) {
+  const a = key && T.analyze(it.ch, key);
+  if (!a) return { roman: '', cls: '' };
+  if (it.kind === 'substitution') return { roman: it.roman, cls: 'fn-sec' };
+  return { roman: a.roman, cls: fnClass(a) };
+}
+/** Moment de la vidéo : celui de l'accord relevé, ou du précédent pour un accord ajouté. */
+function itemTime(items, i) {
+  for (let k = i; k >= 0; k--) if (items[k].orig && items[k].orig.t != null) return items[k].orig.t;
+  return null;
+}
+function setHint(it) {
+  state.hint = it ? it.midis : [];
+  state.hintNames = it ? T.toneNames(it.ch, songKey(state.song), fr(), it.rootParts) : null;
+}
+const selectedItem = () => state.selected && state.items && state.items[state.selected.s] && state.items[state.selected.s][state.selected.i];
+
+const LEGEND = `<div class="legend"><span><i style="background:var(--f-t)"></i>tonique</span><span><i style="background:var(--f-sd)"></i>sous-dom.</span><span><i style="background:var(--f-d)"></i>dominante</span><span><i style="background:var(--f-sec)"></i>dom. secondaire</span><span><i style="background:var(--f-col)"></i>hors ton</span></div>`;
+
+function renderGrid() {
+  const song = state.song;
+  const key = songKey(song);
+  const lv = level();
+  state.items = song.sections.map((_, s) => sectionItems(s));
+  if (state.selected && !selectedItem()) state.selected = null;
+  const sel = state.selected;
+  const bar = $('#grid-bar');
+
+  if (sel) {
+    const items = state.items[sel.s];
+    const it = items[sel.i];
+    const t = itemTime(items, sel.i);
+    const was = it.orig && it.kind !== 'same' ? `<s>${esc(T.chordName(it.orig, key, fr()))}</s> → ` : '';
+    bar.innerHTML = `<b class="bar-name">${esc(itemName(it, key))}</b>
+      <button class="btn small" data-a="hear">♪ Écouter</button>
+      ${t != null && state.player ? `<button class="btn small" data-a="go">▶ Vidéo (${fmtTime(t)})</button>` : ''}
+      ${lv === 0 ? `<button class="btn small" data-a="replace">↻ Remplacer par l’accord joué</button>
+        <button class="btn small" data-a="left">←</button><button class="btn small" data-a="right">→</button>
+        <button class="btn small" data-a="del">✕ Retirer</button><span class="why">Joue-le : les touches s’allument, et un accord juste passe au suivant.</span>`
+      : `<span class="why">${was}${esc(it.why)}</span>`}
+      <button class="btn small ghost" data-a="close">Fermer</button>`;
+  } else {
+    bar.innerHTML = `<div class="levels" role="group" aria-label="Palier">${J.LEVELS.map((L) =>
+        `<button class="btn small ${L.id === lv ? 'on' : ''}" data-level="${L.id}" ${!key && L.id ? 'disabled' : ''} title="${esc(L.title)}">${L.short}</button>`).join('')}</div>
+      <button class="btn small" data-a="listen">${state.stop ? '■ Arrêter' : '▶ Écouter'}</button>
+      <button class="btn small" data-a="practice">🎯 S’exercer</button>
+      ${lv === 0 ? `<button class="btn small" data-a="section">+ Section</button>
+        <button class="btn small" data-a="rename">Renommer « ${esc(song.sections[state.section].name)} »</button>${LEGEND}`
+      : `<span class="why"><b>${esc(J.LEVELS[lv].title)}.</b> ${esc(J.LEVELS[lv].intro)} Touche un accord pour savoir pourquoi.</span>`}`;
+  }
+  bar.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => gridAction(b.dataset.a); });
+  bar.querySelectorAll('[data-level]').forEach((b) => {
+    b.onclick = () => {
+      if (state.stop) state.stop();
+      store.settings().level = +b.dataset.level; store.save();
+      state.selected = null; state.ok = null; setHint(null);
+      renderGrid(); renderWheelBox(); renderKeys();
+    };
+  });
+
+  const on = (p, s, i) => p && p.s === s && p.i === i;
+  $('#grid-rows').innerHTML = song.sections.map((sec, s) => `
+    <div class="sec-row ${s === state.section ? 'active' : ''}">
+      <button class="sec-name" data-sec="${s}">${esc(sec.name)}</button>
+      <div class="chips">${state.items[s].map((it, i) => {
+        const info = itemInfo(it, key);
+        const cls = ['chip', info.cls,
+          on(sel, s, i) && 'sel', lv === 0 && on(state.fresh, s, i) && 'fresh', on(state.ok, s, i) && 'ok',
+          on(state.playing, s, i) && 'playing', (it.kind === 'ajout' || it.kind === 'retour') && 'added',
+          lv > 0 && it.kind === 'same' && 'kept'].filter(Boolean).join(' ');
+        return `<button class="${cls}" data-s="${s}" data-i="${i}"><b>${esc(itemName(it, key))}</b><i>${info.roman ? esc(info.roman) : '&nbsp;'}</i></button>`;
+      }).join('') || `<span class="chip-empty">${s === state.section ? 'Les accords ajoutés arrivent ici.' : 'vide'}</span>`}</div>
+    </div>`).join('');
+  state.fresh = null;
+
+  app.querySelectorAll('[data-sec]').forEach((b) => {
+    b.onclick = () => { state.section = +b.dataset.sec; state.selected = null; setHint(null); renderGrid(); renderWheelBox(); renderKeys(); };
+  });
+  app.querySelectorAll('.chip[data-s]').forEach((b) => {
+    b.onclick = () => {
+      const s = +b.dataset.s, i = +b.dataset.i;
+      const same = sel && sel.s === s && sel.i === i;
+      state.selected = same ? null : { s, i };
+      state.section = s;
+      state.ok = null;
+      state.armedAt = state.plays;
+      const it = state.items[s][i];
+      setHint(same ? null : it);
+      if (!same) {
+        if (lv === 0) { const t = itemTime(state.items[s], i); if (t != null && state.player) state.player.seek(t); }
+        else playChord(it.midis);
+      }
+      renderGrid(); renderWheelBox(); renderKeys();
+      if (!same) checkTarget();
+    };
+  });
+  const active = $('.sec-row.active');
+  if (active && state.selected === null) active.scrollIntoView({ block: 'nearest' });
+}
+
+/** Écoute la section en cours (depuis l'accord choisi) : les touches suivent sur le clavier. */
+function listen() {
+  if (state.stop) { state.stop(); return; }
+  const s = state.section;
+  const items = state.items[s];
+  if (!items.length) { toast('Cette section est vide'); return; }
+  const from = state.selected && state.selected.s === s ? state.selected.i : 0;
+  const list = items.slice(from);
+  if (state.player && state.player.playing()) state.player.toggle();
+  state.stop = playSequence(list.map((it) => ({ midis: it.midis, dur: it.dur * BEAT })),
+    (k) => { state.playing = { s, i: from + k }; setHint(list[k]); markPlaying(); renderKeys(); },
+    () => {
+      state.stop = null; state.playing = null;
+      setHint(selectedItem());
+      if (state.view === 'song' && $('#grid-rows')) { renderGrid(); renderKeys(); }
+    });
+  renderGrid();
+}
+
+function markPlaying() {
+  app.querySelectorAll('.chip.playing').forEach((c) => c.classList.remove('playing'));
+  const p = state.playing;
+  const c = p && app.querySelector(`.chip[data-s="${p.s}"][data-i="${p.i}"]`);
+  if (c) { c.classList.add('playing'); c.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+}
+
+function gridAction(a) {
+  const song = state.song;
+  const sel = state.selected;
+  if (a === 'listen') { listen(); return; }
+  if (a === 'practice') { practice(); return; }
+  if (a === 'section') {
+    const used = new Set(song.sections.map((s) => s.name));
+    const name = SECTION_NAMES.find((n) => !used.has(n)) || 'Section ' + (song.sections.length + 1);
+    song.sections.push({ name, chords: [] });
+    state.section = song.sections.length - 1;
+    store.touch(song); renderGrid(); renderWheelBox();
+    toast('Nouvelle section : ' + name + ' (touche « Renommer » pour changer)');
+    return;
+  }
+  if (a === 'rename') {
+    const sec = song.sections[state.section];
+    const n = prompt('Nom de la section (' + SECTION_NAMES.join(', ') + '…)\nLaisse vide pour supprimer une section vide.', sec.name);
+    if (n === null) return;
+    if (!n.trim()) {
+      if (sec.chords.length) { toast('Retire d’abord ses accords'); return; }
+      if (song.sections.length === 1) return;
+      song.sections.splice(state.section, 1);
+      state.section = Math.max(0, state.section - 1);
+    } else sec.name = n.trim();
+    store.touch(song); renderGrid(); renderWheelBox();
+    return;
+  }
+  if (!sel) return;
+  const it = selectedItem();
+  if (a === 'close') { state.selected = null; setHint(null); state.ok = null; }
+  if (a === 'hear') { playChord(it.midis); return; }
+  if (a === 'go') {
+    const t = itemTime(state.items[sel.s], sel.i);
+    if (state.player && t != null) { state.player.seek(t); state.player.play(); }
+    return;
+  }
+  if (level() === 0) {
+    // Au palier 0, les éléments sont les accords relevés : on peut les modifier.
+    const list = song.sections[sel.s].chords;
+    const ch = list[sel.i];
+    if (a === 'replace') {
+      if (!state.live) { toast('Joue d’abord un accord'); return; }
+      list[sel.i] = { ...state.live, t: ch.t };
+    }
+    if (a === 'del') { list.splice(sel.i, 1); state.selected = null; setHint(null); }
+    if (a === 'left' && sel.i > 0) { [list[sel.i - 1], list[sel.i]] = [list[sel.i], list[sel.i - 1]]; sel.i--; }
+    if (a === 'right' && sel.i < list.length - 1) { [list[sel.i + 1], list[sel.i]] = [list[sel.i], list[sel.i + 1]]; sel.i++; }
+    store.touch(song);
+  }
+  renderAll();
+  const cur = selectedItem();
+  if (cur) { setHint(cur); renderKeys(); }
+}
+
+function addLive() {
+  if (state.view !== 'song') return;
+  if (!state.live) { toast('Joue d’abord un accord'); return; }
+  const song = state.song;
+  const t = state.player && state.player.ready ? Math.round(state.player.time() * 10) / 10 : null;
+  const ch = { root: state.live.root, quality: state.live.quality, bass: state.live.bass, t };
+  const sel = state.selected;
+  let s = state.section, i;
+  if (sel) { s = sel.s; i = sel.i + 1; song.sections[s].chords.splice(i, 0, ch); state.selected = { s, i }; }
+  else { song.sections[s].chords.push(ch); i = song.sections[s].chords.length - 1; }
+  state.fresh = { s, i };
+  store.touch(song);
+  renderAll();
+}
+
+// ───────────────────────────────────────────── clavier à l'écran
+
+function renderKeys() {
+  const el = $('#keys');
+  if (!el) return;
+  const held = new Set(state.held);
+  const hint = new Set(state.hint || []);
+  const bassHint = state.hint && state.hint[0];
+  const sg = state.scaleMode && scaleGuess();
+  const scale = new Set(sg ? sg.best.pcs : []);
+  const tonic = sg ? sg.best.key.tonic : -1;
+  const cls = (n) => (held.has(n) ? 'on' : hint.has(n) ? 'hint' + (n === bassHint ? ' lh' : '')
+    : scale.has(T.pc(n)) ? 'scale' + (T.pc(n) === tonic ? ' tonic' : '') : '');
+  const label = (n) => (hint.has(n) && state.hintNames ? `<span class="nm">${state.hintNames.get(T.pc(n)) || ''}</span>` : '');
+  let lo = 36, hi = 95;
+  state.held.forEach((n) => { if (n < lo) lo = n - (n % 12); if (n > hi) hi = n + (11 - (n % 12)); });
+  const isBlack = (n) => [1, 3, 6, 8, 10].includes(n % 12);
+  const whites = [];
+  for (let n = lo; n <= hi; n++) if (!isBlack(n)) whites.push(n);
+  const W = el.clientWidth / whites.length;
+  let html = '';
+  whites.forEach((n, i) => {
+    html += `<div class="wk ${cls(n)}" data-n="${n}" style="left:${i * W}px;width:${W}px">${label(n)}${n % 12 === 0 ? `<span class="oct">${T.spell(0, null, fr())}${Math.floor(n / 12) - 1}</span>` : ''}</div>`;
+  });
+  for (let n = lo; n <= hi; n++) {
+    if (!isBlack(n)) continue;
+    const i = whites.indexOf(n - 1);
+    html += `<div class="bk ${cls(n)}" data-n="${n}" style="left:${(i + 1) * W - W * 0.3}px;width:${W * 0.6}px">${label(n)}</div>`;
+  }
+  el.innerHTML = html;
+  el.onclick = (e) => {
+    const k = e.target.closest('[data-n]');
+    if (k) midi.toggleNote(+k.dataset.n);
+  };
+}
+
+// ───────────────────────────────────────────── démarrage
+
+function route() {
+  const m = location.hash.match(/^#\/morceau\/([\w-]+)/);
+  if (m && store.getSong(m[1])) openSong(m[1]);
+  else showLibrary();
+}
+window.addEventListener('hashchange', route);
+window.addEventListener('keydown', (e) => {
+  if (state.view !== 'song' || e.target.tagName === 'INPUT') return;
+  if (e.key === 'Enter') { e.preventDefault(); addLive(); }
+  if (e.key === ' ') { e.preventDefault(); transport('play'); }
+  if (e.key === 'Escape') { midi.releaseAll(); }
+});
+midi.start();
+takeShared();
+route();
+// rend l'appli installable (voir sw.js)
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
