@@ -104,3 +104,13 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 - Progrès dans `data.path` (inclus dans Sauvegarder / Restaurer, fusionné au meilleur des deux).
 - « ⇄ à l’envers » (accords, gammes, degrés, suites) : l’appli joue et allume les notes, il choisit la réponse. Progrès sous `<id>~inv` ; la révision de la séance du jour se fait souvent à l’envers.
 - Chaque écran affiche la consigne en toutes lettres ; « Voir la réponse » remplace « Passer ».
+
+## Défis morceaux (js/challenges.js)
+
+- 19 boucles connues sur 3 niveaux (I/IV/V/vi ; tonalité à trouver ; 7e et emprunts), une mesure par accord.
+- 🎹 au synthé : la boucle tourne jusqu'à ce qu'il trouve ; tonalité affichée seulement au niveau 1.
+- ▶ vidéo : il choisit une version (recherche intégrée, gardée dans `settings.challengeVideos`) ; le premier
+  accord juste règle la tonalité de la version (`offsetFromFirst`), donc une reprise transposée marche aussi.
+- Accord accepté s'il a la bonne fondamentale et la bonne couleur (Am7 vaut Am) ; les accords de 7e sont exigés tels quels.
+- Indices : tonalité → degré → nom → touches. Réussite : grille avec degrés, « Ajouter à mes morceaux ».
+- Réussites dans `data.challenges` (sauvegarde incluse).

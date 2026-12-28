@@ -30,6 +30,9 @@ export function logDrills(day, drills, full) {
   save();
 }
 
+/** Défis morceaux réussis : {morceau: {synth: true, video: true}}. */
+export const challenges = () => (data.challenges ||= {});
+
 /** Avancement du parcours : {étape: {sessions, best, validated}}. */
 export const pathProgress = () => (data.path ||= {});
 export function logStep(id, first, rounds, pass) {
@@ -80,6 +83,7 @@ export async function importFile(file) {
   data.songs = [...d.songs, ...data.songs.filter((s) => !ids.has(s.id))];
   // séances et parcours : on garde le meilleur des deux
   for (const h of d.history || []) if (!history().some((x) => x.day === h.day)) history().push(h);
+  for (const [id, e] of Object.entries(d.challenges || {})) challenges()[id] = { ...e, ...challenges()[id] };
   for (const [id, e] of Object.entries(d.path || {})) {
     const cur = pathProgress()[id];
     if (!cur || (e.sessions || 0) > (cur.sessions || 0)) pathProgress()[id] = { ...e, validated: e.validated || !!cur?.validated };
