@@ -1,0 +1,248 @@
+// Théorie musicale : nommer un accord à partir des notes jouées, l'écrire juste
+// dans une tonalité, trouver son degré et sa fonction, deviner la tonalité d'une grille.
+// Aucune dépendance au navigateur : testé avec `node --test tests/`.
+
+export const pc = (n) => ((n % 12) + 12) % 12;
+
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
+const FR = { C: 'Do', D: 'Ré', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+
+// Nom d'une note hors tonalité : l'usage courant.
+const PLAIN = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+// Écriture habituelle des tonalités (une seule par hauteur).
+const MAJOR_KEY = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const MINOR_KEY = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+
+export const SCALES = {
+  major: [0, 2, 4, 5, 7, 9, 11],
+  minor: [0, 2, 3, 5, 7, 8, 10],
+};
+
+// Décalage depuis la tonique → degré (index de lettre) et altération du chiffre romain.
+const DEGREE_OF = [
+  [0, ''], [1, '♭'], [1, ''], [2, '♭'], [2, ''], [3, ''],
+  [3, '♯'], [4, ''], [5, '♭'], [5, ''], [6, '♭'], [6, ''],
+];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+
+function parseName(name) {
+  const letter = name[0];
+  const acc = name.slice(1);
+  const alter = acc === '#' ? 1 : acc === 'b' ? -1 : acc === '##' ? 2 : acc === 'bb' ? -2 : 0;
+  return { letterIdx: LETTERS.indexOf(letter), alter };
+}
+
+function render(letterIdx, alter, fr) {
+  const l = LETTERS[letterIdx];
+  const acc = alter === 1 ? '♯' : alter === -1 ? '♭' : alter === 2 ? '𝄪' : alter === -2 ? '𝄫' : '';
+  return (fr ? FR[l] : l) + acc;
+}
+
+const prettify = (n, fr) => { const p = parseName(n); return render(p.letterIdx, p.alter, fr); };
+
+export function keyName(key, fr = false) {
+  const n = (key.mode === 'minor' ? MINOR_KEY : MAJOR_KEY)[pc(key.tonic)];
+  return prettify(n, fr) + (key.mode === 'minor' ? ' mineur' : ' majeur');
+}
+
+/** Écrit une hauteur selon la tonalité : en Fa majeur, 10 s'écrit B♭ et pas A♯. */
+export function spell(n, key, fr = false) {
+  const p = pc(n);
+  if (!key) return prettify(PLAIN[p], fr);
+  const t = parseName((key.mode === 'minor' ? MINOR_KEY : MAJOR_KEY)[pc(key.tonic)]);
+  const [step] = DEGREE_OF[pc(p - key.tonic)];
+  const letterIdx = (t.letterIdx + step) % 7;
+  let alter = pc(p - LETTER_PC[letterIdx]);
+  if (alter > 6) alter -= 12;
+  if (Math.abs(alter) > 2) return prettify(PLAIN[p], fr);
+  return render(letterIdx, alter, fr);
+}
+
+// ---------------------------------------------------------------- accords
+
+// Qualités reconnues. `third` : 'M' si tierce majeure (chiffre romain en capitales).
+// `opt` : notes qu'on peut omettre (la quinte, très souvent absente des voicings).
+export const QUALITIES = [
+  { id: 'maj', iv: [0, 4, 7], suf: '', third: 'M' },
+  { id: 'm', iv: [0, 3, 7], suf: 'm', third: 'm' },
+  { id: 'dim', iv: [0, 3, 6], suf: '°', third: 'm' },
+  { id: 'aug', iv: [0, 4, 8], suf: '+', third: 'M' },
+  { id: 'sus2', iv: [0, 2, 7], suf: 'sus2', third: 'M' },
+  { id: 'sus4', iv: [0, 5, 7], suf: 'sus4', third: 'M' },
+  { id: '5', iv: [0, 7], suf: '5', third: 'M' },
+  { id: '6', iv: [0, 4, 7, 9], suf: '6', third: 'M', opt: [7] },
+  { id: 'm6', iv: [0, 3, 7, 9], suf: 'm6', third: 'm', opt: [7] },
+  { id: '7', iv: [0, 4, 7, 10], suf: '7', third: 'M', opt: [7] },
+  { id: 'M7', iv: [0, 4, 7, 11], suf: 'M7', third: 'M', opt: [7] },
+  { id: 'm7', iv: [0, 3, 7, 10], suf: 'm7', third: 'm', opt: [7] },
+  { id: 'mM7', iv: [0, 3, 7, 11], suf: 'mM7', third: 'm', opt: [7] },
+  { id: 'm7b5', iv: [0, 3, 6, 10], suf: 'ø7', third: 'm' },
+  { id: 'dim7', iv: [0, 3, 6, 9], suf: '°7', third: 'm' },
+  { id: '7sus4', iv: [0, 5, 7, 10], suf: '7sus4', third: 'M', opt: [7] },
+  { id: 'add9', iv: [0, 2, 4, 7], suf: 'add9', third: 'M', opt: [7] },
+  { id: 'madd9', iv: [0, 2, 3, 7], suf: 'm(add9)', third: 'm', opt: [7] },
+  { id: '69', iv: [0, 2, 4, 7, 9], suf: '6/9', third: 'M', opt: [7] },
+  { id: '9', iv: [0, 2, 4, 7, 10], suf: '9', third: 'M', opt: [7] },
+  { id: 'M9', iv: [0, 2, 4, 7, 11], suf: 'M9', third: 'M', opt: [7] },
+  { id: 'm9', iv: [0, 2, 3, 7, 10], suf: 'm9', third: 'm', opt: [7] },
+  { id: 'm11', iv: [0, 2, 3, 5, 7, 10], suf: 'm11', third: 'm', opt: [7, 2] },
+  { id: '13', iv: [0, 2, 4, 7, 9, 10], suf: '13', third: 'M', opt: [7, 2] },
+  { id: '7b9', iv: [0, 1, 4, 7, 10], suf: '7♭9', third: 'M', opt: [7] },
+  { id: '7#9', iv: [0, 3, 4, 7, 10], suf: '7♯9', third: 'M', opt: [7] },
+  { id: '7#11', iv: [0, 4, 6, 7, 10], suf: '7♯11', third: 'M', opt: [7] },
+  { id: 'aug7', iv: [0, 4, 8, 10], suf: '+7', third: 'M' },
+];
+const Q = Object.fromEntries(QUALITIES.map((q) => [q.id, q]));
+// Plus la qualité est simple, plus on la préfère à égalité.
+const SIMPLICITY = Object.fromEntries(QUALITIES.map((q, i) => [q.id, i]));
+
+const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+
+/**
+ * Nomme l'accord formé par des notes MIDI. Renvoie {root, quality, bass} ou null.
+ * La basse (note la plus grave) départage les cas ambigus : C-E-G-A est C6 avec Do
+ * à la basse, Am7 avec La à la basse.
+ */
+export function identifyChord(midis) {
+  if (!midis || midis.length < 2) return null;
+  const sorted = [...midis].sort((a, b) => a - b);
+  const bass = pc(sorted[0]);
+  const pcs = [...new Set(sorted.map(pc))];
+  if (pcs.length < 2) return null;
+  let best = null;
+  for (const root of pcs) {
+    const rel = pcs.map((p) => pc(p - root));
+    for (const q of QUALITIES) {
+      if (q.id === '5' && pcs.length !== 2) continue;
+      let ok = sameSet(rel, q.iv);
+      let omitted = 0;
+      if (!ok && q.opt) {
+        // Essayer en retirant les notes facultatives (quinte, neuvième…)
+        for (const drop of subsets(q.opt)) {
+          if (!drop.length) continue;
+          if (sameSet(rel, q.iv.filter((x) => !drop.includes(x)))) { ok = true; omitted = drop.length; break; }
+        }
+      }
+      if (!ok) continue;
+      // Un accord réduit à deux notes n'est un accord que si c'est une quinte.
+      if (pcs.length === 2 && q.id !== '5') continue;
+      let score = 100 - SIMPLICITY[q.id] - omitted * 15;
+      if (root === bass) score += 40;
+      if (!best || score > best.score) best = { root, quality: q.id, bass, score };
+    }
+  }
+  if (!best) return null;
+  return { root: best.root, quality: best.quality, bass: best.bass };
+}
+
+function subsets(arr) {
+  const out = [[]];
+  for (const x of arr) for (const s of [...out]) out.push([...s, x]);
+  return out.sort((a, b) => a.length - b.length);
+}
+
+/** Nom affiché : « C♯m7 », « B♭/D »… écrit selon la tonalité si elle est donnée. */
+export function chordName(ch, key, fr = false) {
+  if (!ch) return '';
+  const base = spell(ch.root, key, fr) + Q[ch.quality].suf;
+  return ch.bass !== undefined && ch.bass !== ch.root ? base + '/' + spell(ch.bass, key, fr) : base;
+}
+
+export const chordPcs = (ch) => Q[ch.quality].iv.map((x) => pc(ch.root + x));
+
+/** Notes MIDI pour faire entendre un accord (position fondamentale autour du do central). */
+export function chordMidis(ch) {
+  const root = 48 + pc(ch.root);
+  const notes = Q[ch.quality].iv.map((x) => root + x);
+  if (ch.bass !== undefined && ch.bass !== ch.root) notes.unshift(36 + pc(ch.bass));
+  return notes;
+}
+
+// ---------------------------------------------------------------- analyse
+
+const scalePcs = (key, mode = key.mode) => SCALES[mode].map((x) => pc(key.tonic + x));
+const contains = (set, pcs) => pcs.every((p) => set.includes(p));
+
+// Fonction tonale des degrés diatoniques (décalage depuis la tonique).
+const FUNCTION_MAJOR = { 0: 'tonique', 2: 'sous-dominante', 4: 'tonique', 5: 'sous-dominante', 7: 'dominante', 9: 'tonique', 11: 'dominante' };
+const FUNCTION_MINOR = { 0: 'tonique', 2: 'sous-dominante', 3: 'tonique', 5: 'sous-dominante', 7: 'dominante', 8: 'sous-dominante', 10: 'dominante', 11: 'dominante' };
+
+/**
+ * Situe un accord dans une tonalité.
+ * Renvoie {roman, fn, kind, note} — kind : diatonique | dominante-secondaire | emprunt | chromatique.
+ */
+export function analyze(ch, key) {
+  if (!ch || !key) return null;
+  const off = pc(ch.root - key.tonic);
+  const [step, acc] = DEGREE_OF[off];
+  const q = Q[ch.quality];
+  let numeral = ROMAN[step];
+  if (q.third === 'm') numeral = numeral.toLowerCase();
+  let suf = q.suf.replace(/^m(?!a)/, '');
+  if (ch.quality === 'm') suf = '';
+  if (ch.quality === 'mM7') suf = 'M7';
+  if (ch.quality === 'madd9') suf = '(add9)';
+  const roman = acc + numeral + suf;
+  const pcs = chordPcs(ch);
+  const scale = scalePcs(key);
+  const fns = key.mode === 'minor' ? FUNCTION_MINOR : FUNCTION_MAJOR;
+
+  // En mineur, le V et le vii° viennent de la mineure harmonique : ils restent « dans le ton ».
+  const harmonic = key.mode === 'minor' ? [...scale.filter((p) => p !== pc(key.tonic + 10)), pc(key.tonic + 11)] : null;
+  if (contains(scale, pcs) || (harmonic && (off === 7 || off === 11) && contains(harmonic, pcs))) {
+    return { roman, fn: fns[off] || 'tonique', kind: 'diatonique', note: '' };
+  }
+
+  // Dominante secondaire : accord majeur ou 7 qui se résout une quinte plus bas sur un degré du ton.
+  const isDominant = ['maj', '7', '9', '13', '7b9', '7#9', '7sus4'].includes(ch.quality);
+  const target = pc(ch.root + 5);
+  const targetOff = pc(target - key.tonic);
+  if (isDominant && targetOff !== 0 && scale.includes(target) && fns[targetOff]) {
+    const tq = key.mode === 'minor' ? [0, 3, 7, 8, 10].includes(targetOff) : [0, 5, 7].includes(targetOff);
+    const [ts, ta] = DEGREE_OF[targetOff];
+    const tr = ta + (tq ? ROMAN[ts] : ROMAN[ts].toLowerCase());
+    return { roman: 'V' + (ch.quality === 'maj' ? '' : suf) + '/' + tr, fn: 'dominante', kind: 'dominante-secondaire', note: 'prépare le ' + tr };
+  }
+
+  const other = key.mode === 'major' ? 'minor' : 'major';
+  if (contains(scalePcs(key, other), pcs)) {
+    return { roman, fn: 'couleur', kind: 'emprunt', note: other === 'minor' ? 'emprunté au mode mineur' : 'emprunté au mode majeur' };
+  }
+  if (ch.quality === '7' && (off === 0 || off === 5)) {
+    return { roman, fn: 'couleur', kind: 'couleur blues', note: 'septième de dominante sur le ' + ROMAN[step] + ', typique du blues' };
+  }
+  return { roman, fn: 'couleur', kind: 'chromatique', note: 'hors tonalité' };
+}
+
+export const ALL_KEYS = [];
+for (let t = 0; t < 12; t++) for (const mode of ['major', 'minor']) ALL_KEYS.push({ tonic: t, mode });
+
+/** Classe les 24 tonalités selon une liste d'accords ; la première est la plus probable. */
+export function guessKeys(chords) {
+  const list = chords.filter(Boolean);
+  if (!list.length) return [];
+  const scored = ALL_KEYS.map((key) => {
+    let s = 0;
+    list.forEach((ch, i) => {
+      const a = analyze(ch, key);
+      if (a.kind === 'diatonique') s += 3;
+      else if (a.kind === 'dominante-secondaire' || a.kind === 'emprunt' || a.kind === 'couleur blues') s += 1;
+      else s -= 2;
+      const isTonicChord = ch.root === key.tonic && (key.mode === 'minor' ? Q[ch.quality].third === 'm' : Q[ch.quality].third === 'M');
+      if (isTonicChord) s += i === 0 || i === list.length - 1 ? 3 : 1.5;
+      if (pc(ch.root - key.tonic) === 7 && Q[ch.quality].third === 'M') {
+        const next = list[i + 1];
+        if (next && next.root === key.tonic) s += 2; // V → I
+      }
+    });
+    return { key, score: s };
+  });
+  return scored.sort((a, b) => b.score - a.score).map((x) => x.key);
+}
+
+// ---------------------------------------------------------------- cercle des quintes
+
+/** Position (0–11) d'une hauteur sur le cercle des quintes, Do en haut. */
+export const fifthsPos = (p) => pc(p * 7);
