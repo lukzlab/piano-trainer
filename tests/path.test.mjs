@@ -24,7 +24,7 @@ test('parcours : étape en cours, révision, validation à 80 %', () => {
   assert.equal(currentStep({ triades: { validated: true } }).id, 'oreille');
   assert.deepEqual(sessionPlan({}), [{ id: 'triades' }]);
   const p = sessionPlan({ triades: { validated: true } });
-  assert.deepEqual(p, [{ id: 'triades', rounds: 4, review: true }, { id: 'oreille' }]);
+  assert.deepEqual(p, [{ id: 'triades', rounds: 4, review: true, inv: true }, { id: 'oreille' }]);
   const all = Object.fromEntries(STEPS.map((s) => [s.id, { validated: true }]));
   assert.deepEqual(sessionPlan(all, () => 0).map((x) => x.id), ['triades', 'tension', 'tour', 'mystere']);
   assert.ok(isPass(8, 10) && !isPass(7, 10) && isPass(5, 6) && !isPass(4, 6));
@@ -88,4 +88,22 @@ test('suites en degrés : V – vi – IV, puis la même ailleurs', async () => 
   assert.notEqual(b.key.tonic, a.key.tonic);
   const c = makeRound(s, ctx, Math.random, b);
   assert.ok(!c.second);
+});
+
+test('à l’envers : une seule bonne réponse, présente parmi les choix', async () => {
+  const P = await import('../js/path.js');
+  for (const st of P.STEPS.filter(P.canReverse)) {
+    const ctx = P.startStep(st, 3);
+    let last = null;
+    for (let i = 0; i < 25; i++) {
+      const r = P.makeReverse(st, ctx, Math.random, last);
+      const ids = r.choices.map((c) => c.id);
+      assert.equal(new Set(ids).size, ids.length, st.id + ' : choix distincts');
+      assert.ok(ids.includes(r.answer), st.id);
+      assert.equal(new Set(r.choices.map((c) => c.label)).size, ids.length, st.id + ' : libellés distincts');
+      last = r;
+    }
+  }
+  const plan = P.sessionPlan({ triades: { validated: true } }, () => 0);
+  assert.deepEqual(plan[0], { id: 'triades', rounds: 4, review: true, inv: true });
 });

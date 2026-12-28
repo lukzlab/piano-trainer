@@ -1,7 +1,7 @@
 // Le parcours : des étapes courtes, de l'accord de base aux défis de la séance.
 // Chaque étape = une mini-leçon + des exercices au clavier sur une seule idée.
 // Logique seule (tirage, vérification), sans navigateur : testée avec `node --test tests/`.
-import { pc, chordName, toneNames, spell, keyName } from './theory.js';
+import { pc, chordName, toneNames, spell, keyName, QUALITIES } from './theory.js';
 import { voice, voiceAll, matches } from './jazz.js';
 
 // Tonalités dans l'ordre du cercle : les plus simples d'abord, le cercle s'agrandit avec la pratique.
@@ -175,7 +175,12 @@ export function sessionPlan(progress, rng = Math.random) {
   const cur = currentStep(progress);
   const done = STEPS.filter((s) => s.kind !== 'drills' && progress[s.id]?.validated && s.id !== cur.id);
   const plan = [];
-  if (done.length) plan.push({ id: pick(done, rng).id, rounds: 4, review: true });
+  if (done.length) {
+    // La révision se fait souvent à l'envers : reconnaître ce qu'on sait déjà jouer.
+    const r = pick(done, rng);
+    const inv = REVERSIBLE.includes(r.kind) && (!progress[r.id + INV]?.validated || rng() < 0.5);
+    plan.push({ id: r.id, rounds: 4, review: true, ...(inv ? { inv: true } : {}) });
+  }
   if (cur.kind === 'drills') plan.push({ id: 'tension' }, { id: 'tour' }, { id: 'mystere' });
   else plan.push({ id: cur.id });
   return plan;
@@ -294,3 +299,78 @@ export const checkChord = (held, round) => matches(held, round.target);
 
 /** Notes d'un accord, écrites pour l'affichage. */
 export const chordNotes = notesOf;
+
+// ───────────────────────────────────────── à l'envers : reconnaître au lieu de jouer
+
+export const INV = '~inv';
+export const REVERSIBLE = ['chord', 'scale', 'degree', 'degseq'];
+export const canReverse = (step) => REVERSIBLE.includes(step.kind);
+
+export const REVERSE_TASK = {
+  chord: 'Les touches d’un accord s’allument et il sonne. Trouve son nom parmi les propositions. Astuce : cherche la fondamentale, puis compte les demi-tons jusqu’à la note du milieu.',
+  scale: 'Une gamme est jouée en montant, ses touches s’allument une à une. Trouve laquelle c’est : la première note est la tonique, puis regarde les notes noires.',
+  degree: 'Dans la tonalité affichée, un accord s’allume et sonne. Trouve son degré : sur quelle note de la gamme est-il construit ?',
+  degseq: 'Dans la tonalité affichée, une suite d’accords est jouée, et leurs touches s’allument l’une après l’autre. Trouve la suite de degrés.',
+};
+
+const shuffle = (arr, rng) => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const IV = Object.fromEntries(QUALITIES.map((q) => [q.id, q.iv]));
+/** Accord en position fondamentale, serré autour du do central. */
+const closeVoicing = (ch) => { const r = 55 + pc(ch.root - 55); return IV[ch.quality].map((x) => r + x); };
+
+/** Un exercice « à l'envers » : des notes sont montrées et jouées, il faut dire ce que c'est. */
+export function makeReverse(step, ctx, rng = Math.random, last = null, fr = false) {
+  const s = ctx.sessions;
+  const fresh = (make) => { let r, n = 0; do r = make(); while (last && r.sig === last.sig && ++n < 8); return r; };
+  const nameOf = (ch) => chordName(ch, ownKey(ch), fr);
+
+  if (step.kind === 'chord') {
+    return fresh(() => {
+      const triad = step.id === 'triades';
+      const q = triad ? pick(['maj', 'm'], rng) : pick(['M7', '7', 'm7'], rng);
+      const target = chord(pick(pool(MAJOR_ORDER, s), rng), q);
+      const others = triad
+        ? [chord(target.root, q === 'maj' ? 'm' : 'maj'), chord(target.root + (q === 'maj' ? 9 : 3), q === 'maj' ? 'm' : 'maj'), chord(target.root + 7, q)]
+        : [...['M7', '7', 'm7'].filter((x) => x !== q).map((x) => chord(target.root, x)), chord(target.root + 5, q)];
+      const opts = [target, ...others].map((c) => ({ id: c.root + c.quality, label: nameOf(c) }));
+      // en fondamentale au début, renversé (voicing de pianiste) ensuite
+      const midis = s >= 2 ? voice(target) : closeVoicing(target);
+      return {
+        sig: target.root + q, inv: true, key: ownKey(target), target, midis, show: midis,
+        answer: opts[0].id, choices: shuffle(opts, rng), sound: [...midis.map((m) => ({ midis: [m], dur: 0.4 })), { midis, dur: 1.6 }],
+      };
+    });
+  }
+  if (step.kind === 'scale') {
+    const r = makeRound(step, ctx, rng, last, fr);
+    const t = r.key.tonic;
+    const opts = [
+      { id: t + (r.harmonic ? 'h' : 'n'), label: r.big },
+      { id: t + (r.harmonic ? 'n' : 'h'), label: keyName(r.key, fr) + (r.harmonic ? ' naturelle' : ' harmonique') },
+      { id: 'M' + pc(t + 3), label: keyName({ tonic: pc(t + 3), mode: 'major' }, fr) },
+      { id: pc(t + 7) + 'n', label: keyName({ tonic: pc(t + 7), mode: 'minor' }, fr) + ' naturelle' },
+    ];
+    return { ...r, inv: true, show: [], answer: opts[0].id, choices: shuffle(opts, rng), sound: r.midis.map((m) => ({ midis: [m], dur: 0.4 })), seq: r.midis.map((m) => [m]) };
+  }
+  if (step.kind === 'degree') {
+    const r = makeRound(step, ctx, rng, last, fr);
+    const minor = step.id === 'mineur';
+    const opts = (minor ? MINOR_DEGREES : MAJOR_DEGREES).map((d) => ({ id: d.roman, label: d.roman }));
+    const midis = s >= 2 ? r.midis : closeVoicing(r.target);
+    const tonic = chord(r.key.tonic, minor ? 'm' : 'maj');
+    return {
+      ...r, inv: true, midis, show: midis, answer: r.roman, choices: opts,
+      sound: [{ midis: voice(tonic), dur: 1 }, { midis: [], dur: 0.4 }, { midis, dur: 1.6 }],
+    };
+  }
+  if (step.kind === 'degseq') {
+    const r = makeRound(step, ctx, rng, null, fr);
+    const same = DEGREE_SUITES.filter((x) => x !== r.suite && x.length === r.suite.length);
+    const opts = [r.suite, ...shuffle(same, rng).slice(0, 3)].map((x) => ({ id: x.join('-'), label: x.join(' – ') }));
+    return {
+      ...r, second: true, inv: true, show: [], answer: opts[0].id, choices: shuffle(opts, rng),
+      sound: r.midis.map((m) => ({ midis: m, dur: 1.2 })), seq: r.midis,
+    };
+  }
+  return null;
+}

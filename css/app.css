@@ -404,3 +404,8 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 @media (max-height: 700px) { .d-goal { font-size: 18px; } .d-lesson p { font-size: 14px; margin-bottom: 6px; } .d-roman.big { font-size: 36px; } }
 .d-chip.deg b { font-family: var(--mono); font-size: 24px; }
 .d-chip.deg i { font-family: inherit; font-size: 13px; }
+.path-row { display: flex; align-items: center; gap: 6px; }
+.path-row .path-step { flex: 1; min-width: 0; }
+.path-inv { flex: none; font-size: 12px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: var(--text3); white-space: nowrap; }
+.path-inv:hover { color: var(--text); border-color: var(--accent); }
+.path-inv.ok { color: var(--accent); border-color: rgba(208, 140, 62, 0.45); }

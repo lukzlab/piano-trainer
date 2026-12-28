@@ -102,4 +102,5 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
   une révision de 4 exercices d'une étape validée + l'étape en cours (`sessionPlan`).
 - Les tonalités s'élargissent avec la pratique, dans l'ordre du cercle (`poolSize` : 3, 5, 7… selon le nombre de séances).
 - Progrès dans `data.path` (inclus dans Sauvegarder / Restaurer, fusionné au meilleur des deux).
+- « ⇄ à l’envers » (accords, gammes, degrés, suites) : l’appli joue et allume les notes, il choisit la réponse. Progrès sous `<id>~inv` ; la révision de la séance du jour se fait souvent à l’envers.
 - Chaque écran affiche la consigne en toutes lettres ; « Voir la réponse » remplace « Passer ».
