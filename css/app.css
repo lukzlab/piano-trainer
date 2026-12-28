@@ -315,3 +315,7 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .song:not(.novideo) .live-name.placeholder { font-size: 14px; }
 .song:not(.novideo) .live-name.scale-name { font-size: 20px; }
 @media (max-height: 720px) { .song:not(.novideo) .live { width: 190px; } .song:not(.novideo) .live-name { font-size: 26px; } }
+
+/* Hauteur = partie réellement visible de l'écran (barre de navigation Android exclue) */
+#app { height: 100%; }
+.song { height: 100dvh; box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom, 0px); }
