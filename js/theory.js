@@ -47,17 +47,68 @@ export function keyName(key, fr = false) {
   return prettify(n, fr) + (key.mode === 'minor' ? ' mineur' : ' majeur');
 }
 
+/** Lettre et altération d'une hauteur dans une tonalité (null si l'écriture serait absurde). */
+function spellParts(n, key) {
+  const p = pc(n);
+  const t = parseName((key.mode === 'minor' ? MINOR_KEY : MAJOR_KEY)[pc(key.tonic)]);
+  const [step] = DEGREE_OF[pc(p - key.tonic)];
+  return withLetter(p, (t.letterIdx + step) % 7);
+}
+
+function withLetter(p, letterIdx) {
+  let alter = pc(p - LETTER_PC[letterIdx]);
+  if (alter > 6) alter -= 12;
+  return Math.abs(alter) > 2 ? null : { letterIdx, alter };
+}
+
 /** Écrit une hauteur selon la tonalité : en Fa majeur, 10 s'écrit B♭ et pas A♯. */
 export function spell(n, key, fr = false) {
   const p = pc(n);
   if (!key) return prettify(PLAIN[p], fr);
-  const t = parseName((key.mode === 'minor' ? MINOR_KEY : MAJOR_KEY)[pc(key.tonic)]);
-  const [step] = DEGREE_OF[pc(p - key.tonic)];
-  const letterIdx = (t.letterIdx + step) % 7;
-  let alter = pc(p - LETTER_PC[letterIdx]);
-  if (alter > 6) alter -= 12;
-  if (Math.abs(alter) > 2) return prettify(PLAIN[p], fr);
-  return render(letterIdx, alter, fr);
+  const s = spellParts(p, key);
+  return s ? render(s.letterIdx, s.alter, fr) : prettify(PLAIN[p], fr);
+}
+
+/** Écriture (lettre + altération) de la fondamentale d'un accord dans une tonalité. */
+export function rootParts(n, key) {
+  return (key && spellParts(n, key)) || parseName(PLAIN[pc(n)]);
+}
+
+/**
+ * Écriture de `n` à `steps` lettres au-dessus de `ref` (écrit dans la tonalité) :
+ * la quinte diminuée de C s'écrit G♭ (4 lettres plus haut), pas F♯.
+ * Les écritures qu'aucun pianiste n'utilise (C♭, F♭, E♯, B♯, doubles altérations)
+ * cèdent la place à l'écriture habituelle.
+ */
+export function partsAbove(n, ref, steps, key) {
+  const s = withLetter(pc(n), (rootParts(ref, key).letterIdx + steps) % 7);
+  const odd = !s || Math.abs(s.alter) === 2 || (s.alter === -1 && [0, 3].includes(s.letterIdx)) || (s.alter === 1 && [2, 6].includes(s.letterIdx));
+  return odd ? rootParts(n, key) : s;
+}
+
+export const renderParts = (p, fr = false) => render(p.letterIdx, p.alter, fr);
+
+// Nombre de lettres entre la fondamentale et chaque intervalle (en demi-tons).
+const STEPS = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
+
+/**
+ * Nom de chaque note d'un accord, écrit depuis sa fondamentale : E7 en Do s'écrit
+ * E G♯ B D (et non A♭). Renvoie une Map hauteur (0–11) → nom.
+ */
+export function toneNames(ch, key, fr = false, rp = null) {
+  const r = rp || rootParts(ch.root, key);
+  const map = new Map();
+  for (const x of Q[ch.quality].iv) {
+    let steps = STEPS[x];
+    if (x === 6 && ch.quality === '7#11') steps = 3;
+    if (x === 8 && (ch.quality === 'aug' || ch.quality === 'aug7')) steps = 4;
+    if (x === 3 && ch.quality === '7#9') steps = 1;
+    const p = pc(ch.root + x);
+    const s = withLetter(p, (r.letterIdx + steps) % 7);
+    map.set(p, s ? render(s.letterIdx, s.alter, fr) : prettify(PLAIN[p], fr));
+  }
+  if (ch.bass !== undefined && !map.has(pc(ch.bass))) map.set(pc(ch.bass), spell(ch.bass, key, fr));
+  return map;
 }
 
 // ---------------------------------------------------------------- accords

@@ -68,3 +68,11 @@ test('deviner la tonalité', () => {
   // ii–V–I en Si♭
   assert.deepEqual(guessKeys([ch(0, 'm7'), ch(5, '7'), ch(10, 'M7')])[0], K(10));
 });
+
+test('les notes d’un accord s’écrivent depuis sa fondamentale', async () => {
+  const { toneNames } = await import('../js/theory.js');
+  const n = (root, quality, key) => [...toneNames({ root, quality }, key).values()].join(' ');
+  assert.equal(n(4, '7', K(0)), 'E G♯ B D');          // E7 en Do : G♯, pas A♭
+  assert.equal(n(11, '9', K(7, 'minor')), 'B C♯ D♯ F♯ A'); // B9 : D♯, pas E♭
+  assert.equal(n(0, 'm7b5', K(10)), 'C E♭ G♭ B♭');
+});

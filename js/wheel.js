@@ -1,5 +1,5 @@
 // La boussole : cercle des quintes, zone de la tonalité, accord joué et trajet de la grille.
-import { pc, fifthsPos, chordName, analyze, spell, QUALITIES } from './theory.js';
+import { pc, fifthsPos, chordName, analyze, spell, keyName, QUALITIES } from './theory.js';
 
 const TH = Object.fromEntries(QUALITIES.map((q) => [q.id, q.third]));
 const C = 150, R1 = 146, R2 = 104, R3 = 66;
@@ -45,7 +45,9 @@ export function renderWheel({ key, live, path = [], fr = false }) {
       const [ri, ro] = ring === 'out' ? [R2, R1] : [R3, R2];
       s += `<path class="${cls}" d="${arc(ri + 1, ro - 1, i * 30 - 15 + 0.6, i * 30 + 15 - 0.6)}" data-root="${ch.root}" data-quality="${ch.quality}"/>`;
       const [x, y] = center({ ring, pos: i });
-      const label = chordName(ch, key, fr);
+      // Dans la zone du ton : écrit selon la tonalité. Ailleurs : le nom usuel (E♭, pas D♯).
+      const label = zone && key ? chordName(ch, key, fr)
+        : keyName({ tonic: ch.root, mode: ring === 'in' ? 'minor' : 'major' }, fr).split(' ')[0] + (ring === 'in' ? 'm' : '');
       if (a) {
         labels += `<text class="deg ${isTonic || isLive ? 'on' : ''}" x="${x}" y="${y - 10}">${a.roman}</text>`;
         labels += `<text class="lbl ${ring} ${isTonic || isLive ? 'on' : ''} zone" x="${x}" y="${y + 5}">${label}</text>`;

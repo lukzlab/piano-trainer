@@ -6,6 +6,11 @@
 l'appli nomme l'accord, le situe dans la tonalité (degré, fonction) et le range dans la grille,
 calé sur la vidéo. Au fil des morceaux, les formes qui reviennent apparaissent dans la bibliothèque.
 
+Sous la grille, les **paliers** la jazzifient pas à pas, sans toucher à la grille relevée :
+Telle quelle → 7e (septièmes) → 9e (couleurs : 9e, 6/9, 13e) → ii–V (dominantes ajoutées) →
+Triton (substitutions tritoniques). Toucher un accord l'explique, le fait entendre et allume
+ses touches (main gauche en bleu, main droite en cuivre). Le jouer juste affiche ✓.
+
 ## Les fichiers
 
 | Fichier | Rôle |
@@ -14,12 +19,16 @@ calé sur la vidéo. Au fil des morceaux, les formes qui reviennent apparaissent
 | `css/app.css` | l'apparence |
 | `js/app.js` | les écrans : bibliothèque et étude d'un morceau |
 | `js/theory.js` | la théorie : nommer un accord, l'écrire juste, son degré, deviner la tonalité |
+| `js/jazz.js` | les paliers de jazzification, les voicings liés, « as-tu joué le bon accord ? » |
+| `js/examples.js` | les grilles d'exemple de la bibliothèque |
 | `js/wheel.js` | la boussole (cercle des quintes) |
 | `js/midi.js` | le clavier MIDI (notes tenues, pédales) |
 | `js/youtube.js` | le lecteur vidéo (vitesse, boucle A–B) |
 | `js/store.js` | la sauvegarde dans le navigateur + fichier de sauvegarde |
 | `js/audio.js` | le petit son pour écouter un accord |
-| `tests/` | les vérifications de la théorie |
+| `tests/` | les vérifications de la théorie et des paliers |
+| `vercel.json` | les règles de sécurité servies avec chaque page (ce qui peut se charger) |
+| `sw.js` | retire la copie hors ligne laissée par l'ancienne version |
 
 ## Tester sur le PC
 
@@ -37,6 +46,12 @@ git push
 
 - Branche `master` : la version en ligne sur https://piano-trainer-dun.vercel.app
 - Branche `v2` : la nouvelle version ; Vercel lui donne une adresse d'aperçu à chaque envoi.
+
+## Sécurité
+
+- Le site n'a plus aucun relais serveur (`api/`) : rien à abuser, aucune clé à protéger.
+- Les règles de `vercel.json` n'autorisent que le site lui-même, YouTube et les polices Google.
+  Si on ajoute un service externe un jour, il faudra l'y ajouter.
 
 ## Sur la tablette
 

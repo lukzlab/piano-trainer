@@ -27,7 +27,27 @@ function note(midi, when, dur, vol = 0.35) {
   });
 }
 
-export function playChord(midis) {
-  const t = getCtx().currentTime + 0.03;
-  midis.forEach((m, i) => note(m, t + i * 0.025, 1.8, 0.3 / Math.sqrt(midis.length)));
+export function playChord(midis, dur = 1.8, at = 0) {
+  const t = getCtx().currentTime + 0.03 + at;
+  midis.forEach((m, i) => note(m, t + i * 0.02, dur, 0.3 / Math.sqrt(midis.length)));
+}
+
+/**
+ * Joue une suite d'accords [{midis, dur}] (durée en secondes) et prévient à chaque accord.
+ * Renvoie une fonction qui arrête la lecture.
+ */
+export function playSequence(steps, onStep, onEnd) {
+  const timers = [];
+  let at = 0;
+  steps.forEach((s, i) => {
+    playChord(s.midis, s.dur + 0.4, at);
+    timers.push(setTimeout(() => onStep && onStep(i), at * 1000));
+    at += s.dur;
+  });
+  timers.push(setTimeout(() => onEnd && onEnd(), at * 1000));
+  return () => {
+    timers.forEach(clearTimeout);
+    if (ctx) { ctx.close(); ctx = null; } // coupe aussi les notes déjà programmées
+    onEnd && onEnd();
+  };
 }

@@ -5,7 +5,9 @@ import * as midi from './midi.js';
 import * as store from './store.js';
 import { Player, parseVideoId } from './youtube.js';
 import { renderWheel } from './wheel.js';
-import { playChord } from './audio.js';
+import { playChord, playSequence } from './audio.js';
+import * as J from './jazz.js';
+import { EXAMPLES } from './examples.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const app = $('#app');
@@ -25,7 +27,14 @@ const state = {
   live: null,
   held: [],
   tick: null,
+  hint: [], // touches à allumer sur le clavier (accord choisi ou en lecture)
+  hintNames: null, // leur nom, écrit depuis la fondamentale de l'accord
+  stop: null, // arrête la lecture de la section
+  playing: null, // {s, i} accord en cours de lecture
+  ok: null, // {s, i} accord réussi au clavier
 };
+const level = () => (state.song && songKey(state.song) ? store.settings().level || 0 : 0);
+const BEAT = 0.75; // secondes par temps à l'écoute
 
 function toast(msg) {
   const t = $('#toast');
@@ -70,11 +79,12 @@ midi.on('notes', (notes, kind) => {
   if (kind === 'on') {
     const ch = T.identifyChord(notes);
     if (ch) setLive(ch);
+    checkTarget();
   } else if (notes.length >= 3) {
     // Une note relâchée en gardant les autres (jeu lié) : si la main reste posée, c'est le nouvel accord.
     settleTimer = setTimeout(() => {
       const ch = T.identifyChord(midi.heldNotes());
-      if (ch && midi.heldNotes().length >= 3) setLive(ch);
+      if (ch && midi.heldNotes().length >= 3) { setLive(ch); checkTarget(); }
     }, 250);
   }
   if (state.view === 'song') renderKeys();
@@ -86,6 +96,18 @@ function setLive(ch) {
   const same = state.live && state.live.root === ch.root && state.live.quality === ch.quality && state.live.bass === ch.bass;
   state.live = ch;
   if (!same && state.view === 'song') { renderLive(); renderWheelBox(); }
+}
+
+/** L'accord choisi dans la grille est-il celui que tu joues ? */
+function checkTarget() {
+  const sel = state.selected;
+  if (state.view !== 'song' || !sel || !state.items) return;
+  const it = state.items[sel.s] && state.items[sel.s][sel.i];
+  if (!it || !J.matches(state.held, it.ch)) return;
+  if (state.ok && state.ok.s === sel.s && state.ok.i === sel.i) return;
+  state.ok = { ...sel };
+  toast('✓ ' + itemName(it, songKey(state.song)) + ' : c’est bien ça');
+  renderGrid();
 }
 
 function renderMidiDot(el) {
@@ -107,7 +129,7 @@ function showLibrary() {
     const n = allChords(s).length;
     const romans = key ? s.sections.filter((x) => x.chords.length).map((x) => x.name + ' : ' + sectionRomans(x, key).join(' ')).join('   ·   ') : '';
     return `<div class="song-card" data-open="${s.id}" role="button" tabindex="0">
-      <img src="https://i.ytimg.com/vi/${esc(s.videoId)}/mqdefault.jpg" alt="" loading="lazy">
+      ${s.videoId ? `<img src="https://i.ytimg.com/vi/${esc(s.videoId)}/mqdefault.jpg" alt="" loading="lazy">` : '<div class="thumb-none">♪</div>'}
       <div style="min-width:0">
         <div class="song-title">${esc(s.title)}</div>
         <div class="song-meta">${key ? T.keyName(key, fr()) : 'tonalité à trouver'} · ${n} accord${n > 1 ? 's' : ''}</div>
@@ -139,6 +161,7 @@ function showLibrary() {
       <div>
         <div class="h2">Mes morceaux</div>
         ${cards || `<div class="empty">Aucun morceau pour l’instant.<br>Colle le lien d’une vidéo que tu veux apprendre : tu joueras les accords en l’écoutant, et l’appli les notera pour toi.</div>`}
+        ${renderExamples()}
       </div>
       <div>${renderForms()}</div>
     </div>
@@ -152,6 +175,13 @@ function showLibrary() {
     const song = store.addSong({ videoId: id });
     location.hash = '#/morceau/' + song.id;
   };
+  app.querySelectorAll('[data-example]').forEach((el) => {
+    el.onclick = () => {
+      const ex = EXAMPLES.find((x) => x.id === el.dataset.example);
+      const song = store.addSong({ title: ex.title, videoId: null, key: ex.key, example: ex.id, sections: ex.sections });
+      location.hash = '#/morceau/' + song.id;
+    };
+  });
   app.querySelectorAll('[data-open]').forEach((el) => {
     el.onclick = (e) => { if (!e.target.closest('[data-del]')) location.hash = '#/morceau/' + el.dataset.open; };
   });
@@ -172,6 +202,16 @@ function showLibrary() {
     try { const n = await store.importFile(e.target.files[0]); toast(n + ' morceau(x) restauré(s)'); showLibrary(); }
     catch (err) { toast(err.message); }
   };
+}
+
+/** Des grilles déjà relevées, pour découvrir l'appli et les paliers du jazz. */
+function renderExamples() {
+  const have = new Set(store.songs().map((s) => s.example).filter(Boolean));
+  const list = EXAMPLES.filter((x) => !have.has(x.id));
+  if (!list.length) return '';
+  return `<div class="h2" style="margin-top:26px">Exemples à explorer</div>
+    <div class="examples">${list.map((x) => `<button class="example" data-example="${x.id}">
+      <b>${esc(x.title)}</b><span>${esc(x.blurb)}</span></button>`).join('')}</div>`;
 }
 
 /** Les enchaînements qui reviennent d'un morceau à l'autre. */
@@ -210,11 +250,31 @@ function renderForms() {
 // ───────────────────────────────────────────── écran morceau
 
 function leaveSong() {
+  if (state.stop) state.stop();
   if (state.player) state.player.destroy();
   clearInterval(state.tick);
   state.player = null;
   state.song = null;
   state.selected = null;
+  state.items = null;
+  setHint(null);
+  state.ok = null;
+}
+
+/** Associer (ou changer) la vidéo d'un morceau. */
+const videoForm = (msg) => `<div class="video-msg"><div>${msg}</div>
+  <form class="attach" id="attach"><input placeholder="Colle le lien d’une version YouTube" autocomplete="off" inputmode="url">
+  <button class="btn primary">Associer</button></form></div>`;
+
+function bindVideoForm(song) {
+  const f = $('#attach');
+  if (!f) return;
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    const id = parseVideoId(f.querySelector('input').value);
+    if (!id) { toast('Ce lien YouTube n’est pas reconnu'); return; }
+    song.videoId = id; store.touch(song); openSong(song.id);
+  };
 }
 
 function openSong(id) {
@@ -270,21 +330,27 @@ function openSong(id) {
   $('#b-add').onclick = addLive;
   $('#b-add').innerHTML = '+ Ajouter à la grille' + (store.settings().pedal ? `<small>&nbsp;ou ${PEDALS.find((p) => p[0] === store.settings().pedal)[1].toLowerCase()}</small>` : '');
 
-  state.player = new Player($('#yt'), song.videoId, {
+  if (!song.videoId) {
+    $('.video-fit').innerHTML = videoForm('Pas encore de vidéo pour ce morceau.<br><span>Associe une version que tu aimes. En attendant, écoute la grille et jazzifie-la en bas.</span>');
+    bindVideoForm(song);
+  } else state.player = new Player($('#yt'), song.videoId, {
     onTitle: (t) => { if (song.title === 'Nouveau morceau') { song.title = t; store.touch(song); $('#b-title').textContent = t; } },
     onState: renderTransport,
     onError: (code) => {
-      const why = code === 101 || code === 150 ? 'Le propriétaire de cette vidéo interdit de la lire hors de YouTube.<br>Cherche une autre version du morceau.' : 'La vidéo ne peut pas être lue (code ' + code + ').';
-      $('.video-fit').insertAdjacentHTML('beforeend', `<div class="video-msg">${why}</div>`);
+      const why = code === 101 || code === 150 ? 'Le propriétaire de cette vidéo interdit de la lire hors de YouTube.<br><span>Cherche une autre version du morceau et colle son lien :</span>' : 'La vidéo ne peut pas être lue (code ' + code + ').';
+      $('.video-fit').insertAdjacentHTML('beforeend', videoForm(why));
+      bindVideoForm(song);
     },
   });
   app.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => transport(b.dataset.t); });
   app.querySelectorAll('[data-rate]').forEach((b) => {
     b.onclick = () => {
+      if (!state.player) return;
       state.player.rate(+b.dataset.rate);
       app.querySelectorAll('[data-rate]').forEach((x) => x.classList.toggle('on', x === b));
     };
   });
+  if (!song.videoId) $('.transport').hidden = true;
   state.tick = setInterval(renderTransport, 250);
 
   fitVideo();
@@ -293,7 +359,7 @@ function openSong(id) {
 
 function renderAll() {
   if (state.view !== 'song') return;
-  renderKeyBtn(); renderLive(); renderWheelBox(); renderGrid(); renderKeys();
+  renderKeyBtn(); renderLive(); renderGrid(); renderWheelBox(); renderKeys();
 }
 
 function fitVideo() {
@@ -386,7 +452,8 @@ function renderLive() {
   }
   const key = songKey(state.song);
   const a = key && T.analyze(ch, key);
-  const notes = T.chordPcs(ch).map((p) => T.spell(p, key, fr())).join(' · ');
+  const names = T.toneNames(ch, key, fr());
+  const notes = T.chordPcs(ch).map((p) => names.get(p)).join(' · ');
   el.innerHTML = `<div class="live-name">${esc(T.chordName(ch, key, fr()))}</div>
     ${a ? `<div class="live-roman ${fnClass(a)}">${esc(a.roman)} <span>${esc(fnLabel(a))}</span></div>` : ''}
     <div class="live-sub">${a && a.note ? esc(a.note) + ' · ' : ''}${notes}</div>`;
@@ -395,53 +462,105 @@ function renderLive() {
 function renderWheelBox() {
   const el = $('#wheel');
   if (!el) return;
-  const sec = state.song.sections[state.section];
-  el.innerHTML = renderWheel({ key: songKey(state.song), live: state.live, path: sec ? sec.chords.slice(-8) : [], fr: fr() });
+  const items = state.items && state.items[state.section];
+  const path = items ? items.map((it) => it.ch) : state.song.sections[state.section].chords;
+  el.innerHTML = renderWheel({ key: songKey(state.song), live: state.live, path: path.slice(-12), fr: fr() });
   el.querySelectorAll('.seg').forEach((seg) => {
     seg.onclick = () => {
       const ch = { root: +seg.dataset.root, quality: seg.dataset.quality };
       ch.bass = ch.root;
       setLive(ch);
-      playChord(T.chordMidis(ch));
+      playChord(J.voice(ch));
     };
   });
 }
 
+// ───────────────────────────────────────────── grille, telle quelle ou jazzifiée
+
+/** Les accords d'une section au palier choisi, chacun avec ses notes sous les doigts. */
+function sectionItems(s) {
+  const items = J.jazzify(state.song.sections[s].chords, songKey(state.song), level(), fr());
+  const v = J.voiceAll(items.map((it) => it.ch));
+  items.forEach((it, k) => { it.midis = v[k]; });
+  return items;
+}
+const itemName = (it, key) => it.name || T.chordName(it.ch, key, fr());
+function itemInfo(it, key) {
+  const a = key && T.analyze(it.ch, key);
+  if (!a) return { roman: '', cls: '' };
+  if (it.kind === 'substitution') return { roman: it.roman, cls: 'fn-sec' };
+  return { roman: a.roman, cls: fnClass(a) };
+}
+/** Moment de la vidéo : celui de l'accord relevé, ou du précédent pour un accord ajouté. */
+function itemTime(items, i) {
+  for (let k = i; k >= 0; k--) if (items[k].orig && items[k].orig.t != null) return items[k].orig.t;
+  return null;
+}
+function setHint(it) {
+  state.hint = it ? it.midis : [];
+  state.hintNames = it ? T.toneNames(it.ch, songKey(state.song), fr(), it.rootParts) : null;
+}
+const selectedItem = () => state.selected && state.items && state.items[state.selected.s] && state.items[state.selected.s][state.selected.i];
+
+const LEGEND = `<div class="legend"><span><i style="background:var(--f-t)"></i>tonique</span><span><i style="background:var(--f-sd)"></i>sous-dom.</span><span><i style="background:var(--f-d)"></i>dominante</span><span><i style="background:var(--f-sec)"></i>dom. secondaire</span><span><i style="background:var(--f-col)"></i>hors ton</span></div>`;
+
 function renderGrid() {
   const song = state.song;
   const key = songKey(song);
+  const lv = level();
+  state.items = song.sections.map((_, s) => sectionItems(s));
+  if (state.selected && !selectedItem()) state.selected = null;
   const sel = state.selected;
   const bar = $('#grid-bar');
+
   if (sel) {
-    const ch = song.sections[sel.s].chords[sel.i];
-    bar.innerHTML = `<b style="margin:0 6px">${esc(T.chordName(ch, key, fr()))}</b>
-      ${ch.t != null ? `<button class="btn small" data-a="go">▶ Revoir ici (${fmtTime(ch.t)})</button>` : ''}
+    const items = state.items[sel.s];
+    const it = items[sel.i];
+    const t = itemTime(items, sel.i);
+    const was = it.orig && it.kind !== 'same' ? `<s>${esc(T.chordName(it.orig, key, fr()))}</s> → ` : '';
+    bar.innerHTML = `<b class="bar-name">${esc(itemName(it, key))}</b>
       <button class="btn small" data-a="hear">♪ Écouter</button>
-      <button class="btn small" data-a="replace">↻ Remplacer par l’accord joué</button>
-      <button class="btn small" data-a="left">←</button><button class="btn small" data-a="right">→</button>
-      <button class="btn small" data-a="del">✕ Retirer</button>
+      ${t != null && state.player ? `<button class="btn small" data-a="go">▶ Vidéo (${fmtTime(t)})</button>` : ''}
+      ${lv === 0 ? `<button class="btn small" data-a="replace">↻ Remplacer par l’accord joué</button>
+        <button class="btn small" data-a="left">←</button><button class="btn small" data-a="right">→</button>
+        <button class="btn small" data-a="del">✕ Retirer</button><span class="why">Joue-le : les touches à prendre s’allument.</span>`
+      : `<span class="why">${was}${esc(it.why)}</span>`}
       <button class="btn small ghost" data-a="close">Fermer</button>`;
   } else {
-    bar.innerHTML = `<button class="btn small" data-a="section">+ Section</button>
-      <button class="btn small" data-a="rename">Renommer « ${esc(song.sections[state.section].name)} »</button>
-      <div class="legend"><span><i style="background:var(--f-t)"></i>tonique</span><span><i style="background:var(--f-sd)"></i>sous-dominante</span><span><i style="background:var(--f-d)"></i>dominante</span><span><i style="background:var(--f-sec)"></i>dom. secondaire</span><span><i style="background:var(--f-col)"></i>emprunt / hors ton</span></div>`;
+    bar.innerHTML = `<div class="levels" role="group" aria-label="Palier">${J.LEVELS.map((L) =>
+        `<button class="btn small ${L.id === lv ? 'on' : ''}" data-level="${L.id}" ${!key && L.id ? 'disabled' : ''} title="${esc(L.title)}">${L.short}</button>`).join('')}</div>
+      <button class="btn small" data-a="listen">${state.stop ? '■ Arrêter' : '▶ Écouter'}</button>
+      ${lv === 0 ? `<button class="btn small" data-a="section">+ Section</button>
+        <button class="btn small" data-a="rename">Renommer « ${esc(song.sections[state.section].name)} »</button>${LEGEND}`
+      : `<span class="why"><b>${esc(J.LEVELS[lv].title)}.</b> ${esc(J.LEVELS[lv].intro)} Touche un accord pour savoir pourquoi.</span>`}`;
   }
   bar.querySelectorAll('[data-a]').forEach((b) => { b.onclick = () => gridAction(b.dataset.a); });
+  bar.querySelectorAll('[data-level]').forEach((b) => {
+    b.onclick = () => {
+      if (state.stop) state.stop();
+      store.settings().level = +b.dataset.level; store.save();
+      state.selected = null; state.ok = null; setHint(null);
+      renderGrid(); renderWheelBox(); renderKeys();
+    };
+  });
 
+  const on = (p, s, i) => p && p.s === s && p.i === i;
   $('#grid-rows').innerHTML = song.sections.map((sec, s) => `
     <div class="sec-row ${s === state.section ? 'active' : ''}">
       <button class="sec-name" data-sec="${s}">${esc(sec.name)}</button>
-      <div class="chips">${sec.chords.map((ch, i) => {
-        const a = key && T.analyze(ch, key);
-        const isSel = sel && sel.s === s && sel.i === i;
-        const fresh = state.fresh && state.fresh.s === s && state.fresh.i === i;
-        return `<button class="chip ${fnClass(a)} ${isSel ? 'sel' : ''} ${fresh ? 'fresh' : ''}" data-s="${s}" data-i="${i}"><b>${esc(T.chordName(ch, key, fr()))}</b><i>${a ? esc(a.roman) : '&nbsp;'}</i></button>`;
+      <div class="chips">${state.items[s].map((it, i) => {
+        const info = itemInfo(it, key);
+        const cls = ['chip', info.cls,
+          on(sel, s, i) && 'sel', lv === 0 && on(state.fresh, s, i) && 'fresh', on(state.ok, s, i) && 'ok',
+          on(state.playing, s, i) && 'playing', (it.kind === 'ajout' || it.kind === 'retour') && 'added',
+          lv > 0 && it.kind === 'same' && 'kept'].filter(Boolean).join(' ');
+        return `<button class="${cls}" data-s="${s}" data-i="${i}"><b>${esc(itemName(it, key))}</b><i>${info.roman ? esc(info.roman) : '&nbsp;'}</i></button>`;
       }).join('') || `<span class="chip-empty">${s === state.section ? 'Les accords ajoutés arrivent ici.' : 'vide'}</span>`}</div>
     </div>`).join('');
   state.fresh = null;
 
   app.querySelectorAll('[data-sec]').forEach((b) => {
-    b.onclick = () => { state.section = +b.dataset.sec; state.selected = null; renderGrid(); renderWheelBox(); };
+    b.onclick = () => { state.section = +b.dataset.sec; state.selected = null; setHint(null); renderGrid(); renderWheelBox(); renderKeys(); };
   });
   app.querySelectorAll('.chip[data-s]').forEach((b) => {
     b.onclick = () => {
@@ -449,20 +568,51 @@ function renderGrid() {
       const same = sel && sel.s === s && sel.i === i;
       state.selected = same ? null : { s, i };
       state.section = s;
+      state.ok = null;
+      const it = state.items[s][i];
+      setHint(same ? null : it);
       if (!same) {
-        const ch = song.sections[s].chords[i];
-        if (ch.t != null && state.player) state.player.seek(ch.t);
+        if (lv === 0) { const t = itemTime(state.items[s], i); if (t != null && state.player) state.player.seek(t); }
+        else playChord(it.midis);
       }
-      renderGrid(); renderWheelBox();
+      renderGrid(); renderWheelBox(); renderKeys();
+      if (!same) checkTarget();
     };
   });
   const active = $('.sec-row.active');
   if (active && state.selected === null) active.scrollIntoView({ block: 'nearest' });
 }
 
+/** Écoute la section en cours (depuis l'accord choisi) : les touches suivent sur le clavier. */
+function listen() {
+  if (state.stop) { state.stop(); return; }
+  const s = state.section;
+  const items = state.items[s];
+  if (!items.length) { toast('Cette section est vide'); return; }
+  const from = state.selected && state.selected.s === s ? state.selected.i : 0;
+  const list = items.slice(from);
+  if (state.player && state.player.playing()) state.player.toggle();
+  state.stop = playSequence(list.map((it) => ({ midis: it.midis, dur: it.dur * BEAT })),
+    (k) => { state.playing = { s, i: from + k }; setHint(list[k]); markPlaying(); renderKeys(); },
+    () => {
+      state.stop = null; state.playing = null;
+      setHint(selectedItem());
+      if (state.view === 'song' && $('#grid-rows')) { renderGrid(); renderKeys(); }
+    });
+  renderGrid();
+}
+
+function markPlaying() {
+  app.querySelectorAll('.chip.playing').forEach((c) => c.classList.remove('playing'));
+  const p = state.playing;
+  const c = p && app.querySelector(`.chip[data-s="${p.s}"][data-i="${p.i}"]`);
+  if (c) { c.classList.add('playing'); c.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+}
+
 function gridAction(a) {
   const song = state.song;
   const sel = state.selected;
+  if (a === 'listen') { listen(); return; }
   if (a === 'section') {
     const used = new Set(song.sections.map((s) => s.name));
     const name = SECTION_NAMES.find((n) => !used.has(n)) || 'Section ' + (song.sections.length + 1);
@@ -486,20 +636,30 @@ function gridAction(a) {
     return;
   }
   if (!sel) return;
-  const list = song.sections[sel.s].chords;
-  const ch = list[sel.i];
-  if (a === 'close') state.selected = null;
-  if (a === 'go' && state.player) { state.player.seek(ch.t); state.player.play(); }
-  if (a === 'hear') playChord(T.chordMidis(ch));
-  if (a === 'replace') {
-    if (!state.live) { toast('Joue d’abord un accord'); return; }
-    list[sel.i] = { ...state.live, t: ch.t };
+  const it = selectedItem();
+  if (a === 'close') { state.selected = null; setHint(null); state.ok = null; }
+  if (a === 'hear') { playChord(it.midis); return; }
+  if (a === 'go') {
+    const t = itemTime(state.items[sel.s], sel.i);
+    if (state.player && t != null) { state.player.seek(t); state.player.play(); }
+    return;
   }
-  if (a === 'del') { list.splice(sel.i, 1); state.selected = null; }
-  if (a === 'left' && sel.i > 0) { [list[sel.i - 1], list[sel.i]] = [list[sel.i], list[sel.i - 1]]; sel.i--; }
-  if (a === 'right' && sel.i < list.length - 1) { [list[sel.i + 1], list[sel.i]] = [list[sel.i], list[sel.i + 1]]; sel.i++; }
-  store.touch(song);
+  if (level() === 0) {
+    // Au palier 0, les éléments sont les accords relevés : on peut les modifier.
+    const list = song.sections[sel.s].chords;
+    const ch = list[sel.i];
+    if (a === 'replace') {
+      if (!state.live) { toast('Joue d’abord un accord'); return; }
+      list[sel.i] = { ...state.live, t: ch.t };
+    }
+    if (a === 'del') { list.splice(sel.i, 1); state.selected = null; setHint(null); }
+    if (a === 'left' && sel.i > 0) { [list[sel.i - 1], list[sel.i]] = [list[sel.i], list[sel.i - 1]]; sel.i--; }
+    if (a === 'right' && sel.i < list.length - 1) { [list[sel.i + 1], list[sel.i]] = [list[sel.i], list[sel.i + 1]]; sel.i++; }
+    store.touch(song);
+  }
   renderAll();
+  const cur = selectedItem();
+  if (cur) { setHint(cur); renderKeys(); }
 }
 
 function addLive() {
@@ -523,6 +683,10 @@ function renderKeys() {
   const el = $('#keys');
   if (!el) return;
   const held = new Set(state.held);
+  const hint = new Set(state.hint || []);
+  const bassHint = state.hint && state.hint[0];
+  const cls = (n) => (held.has(n) ? 'on' : hint.has(n) ? 'hint' + (n === bassHint ? ' lh' : '') : '');
+  const label = (n) => (hint.has(n) && state.hintNames ? `<span class="nm">${state.hintNames.get(T.pc(n)) || ''}</span>` : '');
   let lo = 36, hi = 95;
   state.held.forEach((n) => { if (n < lo) lo = n - (n % 12); if (n > hi) hi = n + (11 - (n % 12)); });
   const isBlack = (n) => [1, 3, 6, 8, 10].includes(n % 12);
@@ -531,12 +695,12 @@ function renderKeys() {
   const W = el.clientWidth / whites.length;
   let html = '';
   whites.forEach((n, i) => {
-    html += `<div class="wk ${held.has(n) ? 'on' : ''}" data-n="${n}" style="left:${i * W}px;width:${W}px">${n % 12 === 0 ? `<span class="oct">${T.spell(0, null, fr())}${Math.floor(n / 12) - 1}</span>` : ''}</div>`;
+    html += `<div class="wk ${cls(n)}" data-n="${n}" style="left:${i * W}px;width:${W}px">${label(n)}${n % 12 === 0 ? `<span class="oct">${T.spell(0, null, fr())}${Math.floor(n / 12) - 1}</span>` : ''}</div>`;
   });
   for (let n = lo; n <= hi; n++) {
     if (!isBlack(n)) continue;
     const i = whites.indexOf(n - 1);
-    html += `<div class="bk ${held.has(n) ? 'on' : ''}" data-n="${n}" style="left:${(i + 1) * W - W * 0.3}px;width:${W * 0.6}px"></div>`;
+    html += `<div class="bk ${cls(n)}" data-n="${n}" style="left:${(i + 1) * W - W * 0.3}px;width:${W * 0.6}px">${label(n)}</div>`;
   }
   el.innerHTML = html;
   el.onclick = (e) => {
