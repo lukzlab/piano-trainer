@@ -6,15 +6,15 @@ import { voice, matches } from './jazz.js';
 export const DRILLS = [
   {
     id: 'tension', title: 'Résous la tension', skill: 'Enchaîner', rounds: 5,
-    intro: 'Une dominante sonne : joue l’accord où elle se pose, en bougeant chaque doigt le moins possible.',
+    intro: 'L’appli joue un accord de tension (la dominante) et allume ses touches. Joue l’accord où il veut se poser : l’accord de la tonalité affichée (la maison). Bonus : bouge chaque doigt le moins possible.',
   },
   {
     id: 'tour', title: 'Le tour des 12', skill: 'Transposer', rounds: 2,
-    intro: 'Une suite d’accords, dans une nouvelle tonalité chaque jour : pense en degrés, pas en touches.',
+    intro: 'Joue la suite d’accords affichée, dans l’ordre, dans une nouvelle tonalité. Sous chaque accord, son degré : pense « I, puis V… » plutôt qu’aux touches.',
   },
   {
     id: 'mystere', title: 'Degré mystère', skill: 'Entendre', rounds: 5,
-    intro: 'La tonalité est posée par une cadence, puis un accord sonne : retrouve-le au clavier.',
+    intro: 'L’appli joue l’accord de la tonalité (la maison), puis un accord mystère. Retrouve l’accord mystère au clavier : cherche d’abord sa note la plus grave, puis s’il est majeur ou mineur.',
   },
 ];
 export const drillById = (id) => DRILLS.find((d) => d.id === id);

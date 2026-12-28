@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { STEPS, stepById, currentStep, sessionPlan, isPass, startStep, makeRound, smooth, scaleNote, checkChord, poolSize } from '../js/path.js';
+import { chordName } from '../js/theory.js';
+import { voice } from '../js/jazz.js';
+
+const seq = (...vals) => { let i = 0; return () => vals[i++ % vals.length]; };
+
+test('chaque étape produit des exercices jouables', () => {
+  for (const s of STEPS.filter((x) => x.kind !== 'drills')) {
+    const ctx = startStep(s, 5);
+    let last = null;
+    for (let i = 0; i < 30; i++) {
+      const r = makeRound(s, ctx, Math.random, last);
+      assert.ok(r && r.key, s.id);
+      if (r.target) assert.ok(checkChord(r.midis, r), s.id + ' : la réponse se valide');
+      last = r;
+    }
+  }
+});
+
+test('parcours : étape en cours, révision, validation à 80 %', () => {
+  assert.equal(currentStep({}).id, 'triades');
+  assert.equal(currentStep({ triades: { validated: true } }).id, 'oreille');
+  assert.deepEqual(sessionPlan({}), [{ id: 'triades' }]);
+  const p = sessionPlan({ triades: { validated: true } });
+  assert.deepEqual(p, [{ id: 'triades', rounds: 4, review: true }, { id: 'oreille' }]);
+  const all = Object.fromEntries(STEPS.map((s) => [s.id, { validated: true }]));
+  assert.deepEqual(sessionPlan(all, () => 0).map((x) => x.id), ['triades', 'tension', 'tour', 'mystere']);
+  assert.ok(isPass(8, 10) && !isPass(7, 10) && isPass(5, 6) && !isPass(4, 6));
+  assert.equal(poolSize(0), 3); assert.equal(poolSize(9), 12);
+});
+
+test('degrés : le vi de Sol majeur, c’est Em', () => {
+  const s = stepById('degres');
+  // tonalité : 2e du cercle (Sol), degré : vi (6e de la liste)
+  const r = makeRound(s, startStep(s, 0), seq(0.4, 5.5 / 7));
+  assert.equal(r.roman, 'vi');
+  assert.equal(chordName(r.target, r.key), 'Em');
+  assert.ok(checkChord([52, 55, 59], r));
+  assert.ok(!checkChord([55, 59, 62], r)); // G, le I
+});
+
+test('mineur : le V est majeur (E en La mineur)', () => {
+  const s = stepById('mineur');
+  const r = makeRound(s, startStep(s, 0), seq(0, 2.5 / 7));
+  assert.equal(r.roman, 'V');
+  assert.equal(chordName(r.target, r.key), 'E');
+});
+
+test('gamme mineure harmonique : La, puis Sol♯ en 7e note', () => {
+  const s = stepById('mineures');
+  const r = makeRound(s, startStep(s, 0), seq(0.2, 0));
+  assert.equal(r.big, 'A mineur harmonique');
+  assert.deepEqual(r.names, ['A', 'B', 'C', 'D', 'E', 'F', 'G♯', 'A']);
+  assert.equal(scaleNote(57, r, 0), 'next');
+  assert.equal(scaleNote(57, r, 1), 'same');
+  assert.equal(scaleNote(67, r, 6), 'wrong'); // Sol naturel
+  assert.equal(scaleNote(68, r, 6), 'next');
+});
+
+test('oreille : choix et réponse cohérents', () => {
+  const s = stepById('fonctions');
+  const ctx = startStep(s, 0, () => 0); // Do majeur
+  const r = makeRound(s, ctx, seq(0.5));
+  assert.equal(r.answer, 'IV');
+  assert.equal(chordName(r.target, r.key), 'F');
+  assert.deepEqual(r.choices.map((c) => c.id), ['I', 'IV', 'V']);
+});
+
+test('enchaîner : C → F en gardant le Do, pas en sautant', () => {
+  const c = [48, 60, 64, 67];
+  assert.ok(smooth([53, 60, 65, 69], c)); // C E G → C F A
+  assert.ok(!smooth([53, 65, 69, 72], c)); // F A C plus haut : saut
+  assert.ok(smooth(voice({ root: 5, quality: 'maj', bass: 5 }, [60, 64, 67]), c));
+});

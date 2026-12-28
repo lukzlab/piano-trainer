@@ -1,0 +1,269 @@
+// Le parcours : des étapes courtes, de l'accord de base aux défis de la séance.
+// Chaque étape = une mini-leçon + des exercices au clavier sur une seule idée.
+// Logique seule (tirage, vérification), sans navigateur : testée avec `node --test tests/`.
+import { pc, chordName, toneNames, spell, keyName } from './theory.js';
+import { voice, voiceAll, matches } from './jazz.js';
+
+// Tonalités dans l'ordre du cercle : les plus simples d'abord, le cercle s'agrandit avec la pratique.
+const MAJOR_ORDER = [0, 7, 5, 2, 10, 9, 3, 4, 8, 11, 1, 6];
+const MINOR_ORDER = [9, 4, 2, 11, 7, 0, 5, 6, 10, 1, 3]; // sans Sol♯ mineur (F𝄪 dans la gamme harmonique)
+export const poolSize = (sessions) => Math.min(12, 3 + 2 * (sessions || 0));
+const pool = (order, sessions) => order.slice(0, poolSize(sessions));
+
+const pick = (arr, rng) => arr[Math.floor(rng() * arr.length)];
+const chord = (root, quality, bass = root) => ({ root: pc(root), quality, bass: pc(bass) });
+const ownKey = (ch) => ({ tonic: ch.root, mode: ['m', 'm7', 'm6', 'mM7', 'm9'].includes(ch.quality) ? 'minor' : 'major' });
+const notesOf = (ch, key, fr) => [...toneNames(ch, key, fr).values()].join(' – ');
+
+const MAJOR_DEGREES = [
+  { off: 0, q: 'maj', roman: 'I' }, { off: 2, q: 'm', roman: 'ii' }, { off: 4, q: 'm', roman: 'iii' },
+  { off: 5, q: 'maj', roman: 'IV' }, { off: 7, q: 'maj', roman: 'V' }, { off: 9, q: 'm', roman: 'vi' }, { off: 11, q: 'dim', roman: 'vii°' },
+];
+const MINOR_DEGREES = [
+  { off: 0, q: 'm', roman: 'i' }, { off: 5, q: 'm', roman: 'iv' }, { off: 7, q: 'maj', roman: 'V' }, { off: 7, q: '7', roman: 'V7' },
+  { off: 8, q: 'maj', roman: '♭VI' }, { off: 10, q: 'maj', roman: '♭VII' }, { off: 3, q: 'maj', roman: '♭III' },
+];
+const FUNCS = {
+  fonctions: [{ off: 0, q: 'maj', id: 'I', label: 'I · la maison' }, { off: 5, q: 'maj', id: 'IV', label: 'IV · le départ' }, { off: 7, q: 'maj', id: 'V', label: 'V · la tension' }],
+  quatre: [{ off: 0, q: 'maj', id: 'I', label: 'I' }, { off: 5, q: 'maj', id: 'IV', label: 'IV' }, { off: 7, q: 'maj', id: 'V', label: 'V' }, { off: 9, q: 'm', id: 'vi', label: 'vi' }],
+};
+const CHAINS = [
+  { mode: 'major', title: 'I – IV – V – I', chords: [[0, 'maj'], [5, 'maj'], [7, 'maj'], [0, 'maj']] },
+  { mode: 'major', title: 'I – vi – IV – V', chords: [[0, 'maj'], [9, 'm'], [5, 'maj'], [7, 'maj']] },
+  { mode: 'major', title: 'I – V – vi – IV', chords: [[0, 'maj'], [7, 'maj'], [9, 'm'], [5, 'maj']] },
+  { mode: 'minor', title: 'i – iv – V – i', chords: [[0, 'm'], [5, 'm'], [7, 'maj'], [0, 'm']] },
+  { mode: 'major', title: 'ii7 – V7 – Imaj7', chords: [[2, 'm7'], [7, '7'], [0, 'M7']] },
+];
+
+export const STEPS = [
+  {
+    id: 'triades', n: 1, kind: 'chord', rounds: 10, title: 'Accords majeurs et mineurs',
+    goal: 'Les trouver sans réfléchir, dans toutes les tonalités.',
+    task: 'L’appli affiche le nom d’un accord. Joue ses trois notes ensemble, dans l’ordre que tu veux.',
+    lesson: [
+      'Un accord de base, c’est trois notes : la <b>fondamentale</b>, la <b>tierce</b> et la <b>quinte</b>.',
+      '<b>Majeur</b> : 4 demi-tons, puis 3. Do – Mi – Sol.',
+      '<b>Mineur</b> : 3 demi-tons, puis 4. Do – Mi♭ – Sol. Seule la note du milieu descend d’un demi-ton.',
+    ],
+    example: () => [chord(0, 'maj'), chord(0, 'm')],
+  },
+  {
+    id: 'oreille', n: 2, kind: 'ear', rounds: 10, title: 'Majeur ou mineur, à l’oreille',
+    goal: 'Entendre la couleur d’un accord sans le voir.',
+    task: 'Écoute l’accord (note par note, puis plaqué), puis touche « Majeur » ou « Mineur ». Tu peux aussi le retrouver au clavier.',
+    lesson: [
+      'Entre un accord majeur et mineur, une seule note change : la tierce. Pourtant l’effet est très différent.',
+      '<b>Majeur</b> : ouvert, lumineux, stable.',
+      '<b>Mineur</b> : plus sombre, plus intime, un peu mélancolique.',
+      'Écoute l’exemple : Do majeur, puis Do mineur.',
+    ],
+    example: () => [chord(0, 'maj'), chord(0, 'm')],
+  },
+  {
+    id: 'mineures', n: 3, kind: 'scale', rounds: 6, title: 'Les gammes mineures',
+    goal: 'Jouer la gamme mineure naturelle et harmonique depuis n’importe quelle note.',
+    task: 'Joue la gamme demandée en montant, note par note, de la tonique jusqu’à la tonique suivante (8 notes).',
+    lesson: [
+      'Chaque gamme majeure a une <b>sœur mineure</b> avec exactement les mêmes notes. Elle commence sur la 6e note : La mineur, ce sont les notes de Do majeur, jouées de La à La. C’est la <b>mineure naturelle</b>.',
+      'Dans la <b>mineure harmonique</b>, on monte la 7e note d’un demi-ton : en La mineur, Sol devient Sol♯.',
+      'Cette note collée à la tonique crée l’attente qu’on a trouvée dans Bruno (le Si naturel en Do mineur).',
+    ],
+    example: () => ({ scale: { tonic: 9, harmonic: true } }),
+  },
+  {
+    id: 'degres', n: 4, kind: 'degree', rounds: 10, title: 'Les accords d’une gamme majeure',
+    goal: 'Savoir quel accord se cache derrière chaque chiffre romain, dans chaque tonalité.',
+    task: 'L’appli donne une tonalité et un chiffre romain. Joue l’accord correspondant : construis-le avec les notes de la gamme.',
+    lesson: [
+      'Sur chaque note de la gamme, on empile des notes de la gamme (une sur deux). On obtient toujours la même série : <b>I ii iii IV V vi vii°</b>.',
+      'Majuscule = accord majeur, minuscule = mineur, ° = diminué. En Do : C, Dm, Em, F, G, Am, B°.',
+      'C’est ce qui permet de transposer : « I – V – vi – IV » reste vrai dans toutes les tonalités. Sur la boussole, ces accords sont dans la zone éclairée.',
+    ],
+    example: () => MAJOR_DEGREES.slice(0, 6).map((d) => chord(d.off, d.q)),
+  },
+  {
+    id: 'fonctions', n: 5, kind: 'ear', rounds: 10, title: 'Maison, départ, tension (I, IV, V)',
+    goal: 'Reconnaître à l’oreille le rôle des trois accords principaux.',
+    task: 'L’appli joue l’accord de la tonalité (la maison), puis un accord mystère. Touche son rôle : I, IV ou V.',
+    lesson: [
+      'Trois accords font l’essentiel de la musique populaire.',
+      '<b>I, la maison</b> : posé, on pourrait finir le morceau dessus.',
+      '<b>IV, le départ</b> : ça s’ouvre, ça s’éloigne, sans urgence.',
+      '<b>V, la tension</b> : ça attend, ça veut revenir sur I.',
+      'Écoute l’exemple : I – IV – V – I.',
+    ],
+    example: () => [chord(0, 'maj'), chord(5, 'maj'), chord(7, 'maj'), chord(0, 'maj')],
+  },
+  {
+    id: 'quatre', n: 6, kind: 'ear', rounds: 10, title: 'Les quatre accords de la pop (+ vi)',
+    goal: 'Reconnaître I, IV, V et vi : de quoi relever des centaines de chansons.',
+    task: 'L’appli joue la maison (I), puis un accord mystère. Touche son degré : I, IV, V ou vi.',
+    lesson: [
+      'Le <b>vi</b> est le cousin mineur de la maison : il partage deux notes avec le I, mais il sonne plus mélancolique.',
+      'Avec I, IV, V et vi, on joue Let It Be, With or Without You, Someone Like You… souvent dans l’ordre I – V – vi – IV.',
+    ],
+    example: () => [chord(0, 'maj'), chord(7, 'maj'), chord(9, 'm'), chord(5, 'maj')],
+  },
+  {
+    id: 'septiemes', n: 7, kind: 'chord', rounds: 10, title: 'Les accords de 7e',
+    goal: 'Construire maj7, 7 et m7 sur n’importe quelle note.',
+    task: 'L’appli affiche le nom d’un accord de 7e. Joue ses notes ensemble. La quinte peut manquer, mais la tierce et la 7e doivent y être.',
+    lesson: [
+      'On ajoute une 4e note, une tierce au-dessus de la quinte. Trois couleurs à connaître :',
+      '<b>maj7</b> (CM7 = Do Mi Sol Si) : la 7e est un demi-ton sous l’octave. Doux, rêveur.',
+      '<b>7</b> (C7 = Do Mi Sol Si♭) : la 7e est un ton sous l’octave. C’est l’accord de tension (V7).',
+      '<b>m7</b> (Cm7 = Do Mi♭ Sol Si♭) : mineur avec la 7e un ton sous l’octave. Très utilisé en soul et en jazz.',
+    ],
+    example: () => [chord(0, 'M7'), chord(0, '7'), chord(0, 'm7')],
+  },
+  {
+    id: 'mineur', n: 8, kind: 'degree', rounds: 10, title: 'Les accords d’une gamme mineure',
+    goal: 'Construire les accords d’un morceau en mineur, et comprendre pourquoi le V est majeur.',
+    task: 'L’appli donne une tonalité mineure et un chiffre romain. Joue l’accord correspondant.',
+    lesson: [
+      'Avec la mineure naturelle, on obtient : <b>i ii° ♭III iv v ♭VI ♭VII</b>. (♭ = l’accord est construit un demi-ton plus bas qu’en majeur.)',
+      'Mais un v mineur ne donne pas envie de revenir à la maison. On prend presque toujours <b>V majeur ou V7</b>, avec la 7e montée de la mineure harmonique.',
+      'C’est exactement l’intro de Bruno en Do mineur : A♭ (♭VI) – G7 (V7) – Cm (i).',
+    ],
+    example: () => [chord(9, 'm'), chord(2, 'm'), chord(4, '7'), chord(9, 'm')],
+  },
+  {
+    id: 'enchainer', n: 9, kind: 'chain', rounds: 4, title: 'Enchaîner sans sauter (renversements)',
+    goal: 'Passer d’un accord à l’autre en bougeant la main le moins possible.',
+    task: 'Joue les accords dans l’ordre. Un accord n’est validé que si ta main droite ne saute pas : chaque note bouge de 2 demi-tons au plus, ou reste en place.',
+    lesson: [
+      'Un accord peut se jouer dans plusieurs ordres : Do–Mi–Sol, Mi–Sol–Do, Sol–Do–Mi. Ce sont ses <b>renversements</b>.',
+      'Pour enchaîner comme un pianiste, on <b>garde les notes communes</b> et on déplace les autres du plus petit pas possible.',
+      'La basse (main gauche) peut sauter, elle : seule la main droite est vérifiée.',
+    ],
+    example: () => ({ chain: [chord(0, 'maj'), chord(5, 'maj'), chord(7, 'maj'), chord(0, 'maj')] }),
+  },
+  {
+    id: 'defis', n: 10, kind: 'drills', rounds: 0, title: 'Les défis : tension, transposition, oreille',
+    goal: 'Mélanger tout ce qui précède, sur de vraies situations de morceaux.',
+    task: '',
+    lesson: [],
+  },
+];
+export const stepById = (id) => STEPS.find((s) => s.id === id);
+
+/** Étape recommandée : la première pas encore validée. */
+export function currentStep(progress) {
+  return STEPS.find((s) => s.kind !== 'drills' && !progress[s.id]?.validated) || STEPS[STEPS.length - 1];
+}
+
+/** Séance du jour : une révision (étape déjà validée), puis l'étape en cours. */
+export function sessionPlan(progress, rng = Math.random) {
+  const cur = currentStep(progress);
+  const done = STEPS.filter((s) => s.kind !== 'drills' && progress[s.id]?.validated && s.id !== cur.id);
+  const plan = [];
+  if (done.length) plan.push({ id: pick(done, rng).id, rounds: 4, review: true });
+  if (cur.kind === 'drills') plan.push({ id: 'tension' }, { id: 'tour' }, { id: 'mystere' });
+  else plan.push({ id: cur.id });
+  return plan;
+}
+
+/** Une étape est validée quand au moins 80 % des exercices sont réussis du premier coup. */
+export const isPass = (first, rounds) => first >= Math.ceil(rounds * 0.8);
+
+/** Ce qui reste fixe pendant une étape (la tonalité pour les exercices d'oreille). */
+export function startStep(step, sessions = 0, rng = Math.random) {
+  const ctx = { sessions };
+  if (step.kind === 'ear' && step.id !== 'oreille') {
+    const key = { tonic: pick(pool(MAJOR_ORDER, sessions), rng), mode: 'major' };
+    ctx.key = key;
+    ctx.cadence = voiceAll([0, 5, 7, 0].map((o, i) => chord(key.tonic + o, 'maj')));
+  }
+  return ctx;
+}
+
+/** Un exercice de l'étape. `last` : l'exercice précédent (pour ne pas répéter). */
+export function makeRound(step, ctx, rng = Math.random, last = null, fr = false) {
+  const s = ctx.sessions;
+  const fresh = (make) => { let r, n = 0; do r = make(); while (last && r.sig === last.sig && ++n < 8); return r; };
+
+  if (step.kind === 'chord') {
+    return fresh(() => {
+      const q = step.id === 'triades' ? pick(['maj', 'm'], rng) : pick(['M7', '7', 'm7'], rng);
+      const target = chord(pick(pool(MAJOR_ORDER, s), rng), q);
+      const key = ownKey(target);
+      return { sig: target.root + q, key, target, midis: voice(target), big: chordName(target, key, fr) };
+    });
+  }
+  if (step.kind === 'degree') {
+    return fresh(() => {
+      const minor = step.id === 'mineur';
+      const key = { tonic: pick(pool(minor ? MINOR_ORDER : MAJOR_ORDER, s), rng), mode: minor ? 'minor' : 'major' };
+      const d = pick(minor ? MINOR_DEGREES : MAJOR_DEGREES, rng);
+      const target = chord(key.tonic + d.off, d.q);
+      return { sig: key.tonic + d.roman, key, target, roman: d.roman, midis: voice(target), big: d.roman };
+    });
+  }
+  if (step.kind === 'scale') {
+    return fresh(() => {
+      const harmonic = rng() < 0.5;
+      const key = { tonic: pick(pool(MINOR_ORDER, s), rng), mode: 'minor' };
+      const offs = [0, 2, 3, 5, 7, 8, harmonic ? 11 : 10, 12];
+      const pcs = offs.map((o) => pc(key.tonic + o));
+      const base = 57 + pc(key.tonic - 57); // tonique entre La2 et Sol♯3
+      return {
+        sig: key.tonic + '' + harmonic, key, harmonic, pcs, midis: offs.map((o) => base + o),
+        names: pcs.map((p) => spell(p, key, fr)), big: keyName(key, fr) + (harmonic ? ' harmonique' : ' naturelle'),
+      };
+    });
+  }
+  if (step.kind === 'ear') {
+    if (step.id === 'oreille') {
+      return fresh(() => {
+        const q = pick(['maj', 'm'], rng);
+        const target = chord(pick(MAJOR_ORDER, rng), q);
+        const midis = voice(target);
+        const arp = midis.slice(1).map((m) => ({ midis: [m], dur: 0.45 }));
+        return {
+          sig: target.root + q, key: ownKey(target), target, midis, answer: q,
+          choices: [{ id: 'maj', label: 'Majeur' }, { id: 'm', label: 'Mineur' }],
+          sound: [...arp, { midis, dur: 1.6 }],
+        };
+      });
+    }
+    const opts = FUNCS[step.id];
+    return fresh(() => {
+      const f = pick(opts, rng);
+      const target = chord(ctx.key.tonic + f.off, f.q);
+      const midis = voice(target);
+      return {
+        sig: f.id, key: ctx.key, target, midis, answer: f.id, choices: opts.map((o) => ({ id: o.id, label: o.label })),
+        sound: [{ midis: ctx.cadence[0], dur: 1.1 }, { midis: [], dur: 0.4 }, { midis, dur: 1.6 }],
+      };
+    });
+  }
+  if (step.kind === 'chain') {
+    return fresh(() => {
+      const p = pick(CHAINS.filter((c) => s >= 1 || c.chords.length === 4 && c.mode === 'major'), rng);
+      const key = { tonic: pick(pool(p.mode === 'minor' ? MINOR_ORDER : MAJOR_ORDER, s), rng), mode: p.mode };
+      const chords = p.chords.map(([o, q]) => chord(key.tonic + o, q));
+      return { sig: p.title + key.tonic, key, title: p.title, chords, midis: voiceAll(chords) };
+    });
+  }
+  return null;
+}
+
+/** La main droite a-t-elle bougé sans sauter ? (chaque note à 2 demi-tons au plus d'une note d'avant) */
+export function smooth(held, prevHeld) {
+  if (!prevHeld || prevHeld.length < 2) return true;
+  const up = (xs) => [...xs].sort((a, b) => a - b).slice(1);
+  const prev = up(prevHeld);
+  return up(held).every((n) => prev.some((m) => Math.abs(m - n) <= 2));
+}
+
+/** Vérifie une note de gamme : 'next' (bonne note), 'same' (rejouée), 'wrong'. */
+export function scaleNote(n, round, pos) {
+  if (pc(n) === round.pcs[pos]) return 'next';
+  if (pos > 0 && pc(n) === round.pcs[pos - 1]) return 'same';
+  return 'wrong';
+}
+
+export const checkChord = (held, round) => matches(held, round.target);
+
+/** Notes d'un accord, écrites pour l'affichage. */
+export const chordNotes = notesOf;

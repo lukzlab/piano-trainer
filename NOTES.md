@@ -92,3 +92,14 @@ Trois défis, joués au clavier MIDI (ou à l'écran), validés comme « S'exerc
 
 Pédale : réécouter, puis « suivant » une fois réussi. Indice = touches allumées (moins « du
 premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours, 14 derniers jours.
+
+## Parcours progressif (js/path.js)
+
+- 10 étapes, chacune = une mini-leçon (affichée la première fois, puis bouton « Leçon ») + des exercices sur une seule idée :
+  1 triades, 2 majeur/mineur à l'oreille, 3 gammes mineures (naturelle, harmonique), 4 degrés en majeur,
+  5 I/IV/V à l'oreille, 6 I/IV/V/vi, 7 accords de 7e, 8 degrés en mineur, 9 enchaîner sans sauter, 10 les trois défis.
+- Validée à 80 % du premier coup sans indice (`isPass`). Toutes les étapes restent ouvertes ; la séance du jour =
+  une révision de 4 exercices d'une étape validée + l'étape en cours (`sessionPlan`).
+- Les tonalités s'élargissent avec la pratique, dans l'ordre du cercle (`poolSize` : 3, 5, 7… selon le nombre de séances).
+- Progrès dans `data.path` (inclus dans Sauvegarder / Restaurer, fusionné au meilleur des deux).
+- Chaque écran affiche la consigne en toutes lettres ; « Voir la réponse » remplace « Passer ».

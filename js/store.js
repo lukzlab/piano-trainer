@@ -30,6 +30,18 @@ export function logDrills(day, drills, full) {
   save();
 }
 
+/** Avancement du parcours : {étape: {sessions, best, validated}}. */
+export const pathProgress = () => (data.path ||= {});
+export function logStep(id, first, rounds, pass) {
+  const p = pathProgress();
+  const e = (p[id] ||= { sessions: 0, best: 0, validated: false });
+  e.sessions++;
+  e.best = Math.max(e.best, Math.round((100 * first) / rounds));
+  e.validated = e.validated || pass;
+  save();
+  return e;
+}
+
 export function addSong({ title, videoId = null, key = null, example = null, sections = null, free = false }) {
   const song = {
     id: Date.now().toString(36),
@@ -66,6 +78,12 @@ export async function importFile(file) {
   if (!d || !Array.isArray(d.songs)) throw new Error('Ce fichier n’est pas une sauvegarde Piano Lab.');
   const ids = new Set(d.songs.map((s) => s.id));
   data.songs = [...d.songs, ...data.songs.filter((s) => !ids.has(s.id))];
+  // séances et parcours : on garde le meilleur des deux
+  for (const h of d.history || []) if (!history().some((x) => x.day === h.day)) history().push(h);
+  for (const [id, e] of Object.entries(d.path || {})) {
+    const cur = pathProgress()[id];
+    if (!cur || (e.sessions || 0) > (cur.sessions || 0)) pathProgress()[id] = { ...e, validated: e.validated || !!cur?.validated };
+  }
   save();
   return d.songs.length;
 }
