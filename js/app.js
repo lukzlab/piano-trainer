@@ -1075,6 +1075,7 @@ function playLessonExample() {
 
 function nextRound() {
   const d = state.drill;
+  clearTimeout(d.autoT);
   if (state.stop) state.stop();
   d.lesson = false;
   d.round++;
@@ -1147,7 +1148,9 @@ const notesIn = (ch, key) => esc(P.chordNotes(ch, key, fr()));
 function drillNotes(kind) {
   const d = state.drill;
   renderKeys(); drillWheel();
-  if (!d || !d.data || d.lesson || d.done || d.summary) return;
+  if (!d || !d.data || d.lesson || d.summary) return;
+  // Après une réussite (avec erreur ou indice), jouer un nouvel accord passe aussi au suivant.
+  if (d.done) { if (kind === 'off') d.freed = true; else if (kind === 'on' && d.freed) nextRound(); return; }
   const held = state.held;
   const def = d.def, id = def.id;
   clearTimeout(d.wrongT);
@@ -1249,8 +1252,20 @@ function drillAnswer(choice) {
 function drillSuccess(res = {}) {
   const d = state.drill;
   d.done = true;
+  d.freed = false;
+  d.auto = false;
   d.ok++;
-  if (d.tries === 0 && !d.hint) d.first++;
+  const clean = d.tries === 0 && !d.hint;
+  if (clean) d.first++;
+  // Réussi du premier coup : on enchaîne tout seul, le temps de voir le ✓ (et d'entendre l'accord).
+  if (clean) {
+    d.auto = true;
+    const round = d.round;
+    clearTimeout(d.autoT);
+    d.autoT = setTimeout(() => {
+      if (state.drill === d && d.done && !d.summary && d.round === round) nextRound();
+    }, d.def.kind === 'ear' ? 1700 : 1100);
+  }
   const k = d.data.key;
   const def = d.def;
   if (isStep(def)) {
@@ -1452,7 +1467,7 @@ function renderDrill() {
   $('#d-card').innerHTML = `<div class="d-intro"><b>Consigne :</b> ${esc(step ? def.task : def.intro)}</div>${body}
     <div class="d-msg ${d.done ? 'ok' : ''}">${d.msg || ''}</div>
     <div class="d-actions">${actions}</div>
-    <div class="d-foot">${d.done ? 'Pédale : suivant' : hearable ? 'Pédale : réécouter' : ''}</div>`;
+    <div class="d-foot">${d.done ? (d.auto ? 'Du premier coup : on passe à la suite…' : 'Pour continuer : touche Suivant, la pédale, ou joue directement la suite.') : hearable ? 'Pédale : réécouter' : ''}</div>`;
   $('#d-card').querySelectorAll('[data-da]').forEach((b) => {
     b.onclick = () => ({ next: nextRound, hear: drillSound, hint: drillHint, skip: drillSkip, lesson: openLesson })[b.dataset.da]();
   });
