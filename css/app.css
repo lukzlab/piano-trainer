@@ -237,3 +237,66 @@ input, select { font: inherit; color: inherit; }
 .results.compact .result b { font-size: 13px; }
 .results.compact .results-msg { justify-content: center; text-align: center; }
 a.btn { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }
+
+/* Mise en page de la fiche : boussole plus grande, clavier plus haut, bouton d'ajout plus discret */
+.song {
+  grid-template-columns: minmax(0, 1fr) clamp(300px, 34vw, 440px);
+  grid-template-rows: 52px minmax(0, 1fr) minmax(112px, 22vh) clamp(96px, 17vh, 150px);
+}
+.live { min-height: 0; position: relative; }
+.add-btn { min-height: 44px; font-size: 15px; }
+.wheel-box { margin: -4px -6px; }
+.keys .nm { bottom: 22px; font-size: 11px; }
+.wk .oct { bottom: 6px; }
+@media (max-height: 720px) {
+  .song { grid-template-rows: 46px minmax(0, 1fr) minmax(104px, 21vh) clamp(84px, 15vh, 110px); }
+  .add-btn { min-height: 40px; font-size: 14px; }
+}
+#toast { bottom: auto; top: 62px; }
+
+/* Carte du haut : Accord ou Gamme */
+.live-mode { position: absolute; top: 8px; right: 8px; display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 2px; z-index: 1; }
+.live-mode button { font-size: 12px; padding: 4px 9px; border-radius: 6px; color: var(--text3); }
+.live-mode button.on { background: var(--accent-soft); color: var(--accent); }
+.live-name.placeholder { padding-right: 130px; }
+.live-name.scale-name { font-size: 26px; padding-right: 120px; }
+.scale-notes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.scale-notes span { font-family: var(--mono); font-size: 13px; padding: 2px 6px; border-radius: 6px; border: 1px solid var(--line2); color: var(--text3); }
+.scale-notes span.hit { color: var(--text); border-color: rgba(208, 140, 62, 0.5); }
+.scale-notes span.tonic { background: var(--accent-soft); color: var(--accent); }
+.scale-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.scale-actions .btn { min-height: 32px; font-size: 12.5px; padding: 0 10px; }
+
+/* Clavier : notes de la gamme trouvée (pastille), tonique en cuivre */
+.wk.scale::after, .bk.scale::after { content: ''; position: absolute; left: 50%; bottom: 8px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: #9b958a; pointer-events: none; }
+.bk.scale::after { background: #c9c3b6; bottom: 6px; }
+.wk.scale.tonic::after, .bk.scale.tonic::after { background: var(--accent); width: 12px; height: 12px; margin-left: -6px; }
+.wk.scale .oct { display: none; }
+
+/* Carte du haut compacte : contenu à gauche ; bascule et ajout à droite */
+.live { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 10px 10px 10px 14px; }
+.live-body { min-width: 0; }
+.live-side { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+.live-mode { position: static; }
+.live-name { font-size: 34px; }
+.live-name.placeholder, .live-name.scale-name { padding-right: 0; }
+.live-name.scale-name { font-size: 24px; }
+.add-btn { flex-direction: column; gap: 0; min-height: 50px; padding: 4px 12px; line-height: 1.15; font-size: 15px; }
+.add-btn small { font-size: 11px; font-weight: 400; opacity: 0.75; }
+.wheel { max-height: none; }
+@media (max-height: 720px) {
+  .live-name { font-size: 28px; }
+  .add-btn { min-height: 44px; font-size: 14px; }
+}
+
+/* Sans vidéo : la boussole au centre, l'association d'une vidéo en panneau */
+.song.novideo { grid-template-columns: minmax(0, 1fr) clamp(280px, 30vw, 380px); }
+.video-box { position: relative; }
+.wheel-box.big { width: 100%; height: 100%; margin: 0; padding: 4px 0 10px; }
+.attach-panel { position: absolute; inset: 0 0 8px; z-index: 3; border-radius: 10px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); }
+.attach-panel .panel-close { position: absolute; top: 8px; right: 8px; z-index: 1; }
+.side-help { color: var(--text2); font-size: 13.5px; line-height: 1.6; padding: 6px 4px; overflow-y: auto; min-height: 0; }
+.side-help b { color: var(--text); font-weight: 600; }
+.live-side .scale-actions { flex-direction: column; margin-top: 0; gap: 6px; }
+.live-side .scale-actions[hidden] { display: none; }
+@media (max-height: 720px) { .live-name.scale-name { font-size: 20px; } .scale-notes { margin-top: 4px; } }

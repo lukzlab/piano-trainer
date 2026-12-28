@@ -66,3 +66,16 @@ git push
 - Clavier MIDI : le brancher en USB (adaptateur USB-C/OTG), puis accepter la demande d'accès MIDI.
 - Les morceaux sont gardés dans le navigateur de la tablette : penser à « Sauvegarder » de temps en temps
   (un fichier qu'on peut « Restaurer » sur un autre appareil).
+
+## S'exercer, gamme, exploration (retours du premier essai sur tablette)
+
+- **Pédales** : par défaut, la pédale gauche (CC 67) et celle du milieu (CC 66) ajoutent l'accord ;
+  le bouton « Ajout : … » de la bibliothèque change ce choix (anciens réglages convertis).
+- **🎯 S'exercer** vise le premier accord du morceau ; chaque accord juste passe au suivant
+  (section suivante comprise). Un accord doit être *rejoué* après avoir été visé : deux accords
+  identiques de suite demandent deux frappes (`state.plays` / `state.armedAt`).
+- **Carte Gamme** : `T.guessScales` classe majeur, mineur naturel et mineur harmonique (seulement si
+  la sensible est jouée) d'après les 48 dernières notes ; les notes graves pèsent pour la tonique.
+  La boussole se cale sur la gamme trouvée, le clavier la montre par des pastilles.
+- **Partir de zéro** : morceau `free`, sans vidéo. Sans vidéo, la boussole prend la grande zone
+  et « Associer une vidéo » ouvre la recherche en panneau.

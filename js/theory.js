@@ -297,3 +297,48 @@ export function guessKeys(chords) {
 
 /** Position (0–11) d'une hauteur sur le cercle des quintes, Do en haut. */
 export const fifthsPos = (p) => pc(p * 7);
+
+// ---------------------------------------------------------------- gamme d'une improvisation
+
+const HARMONIC_MINOR = [0, 2, 3, 5, 7, 8, 11];
+
+/**
+ * Devine la gamme à partir de notes jouées (numéros MIDI, dans l'ordre).
+ * Les notes graves (main gauche) pèsent plus pour choisir la tonique, comme une basse.
+ * Renvoie les gammes classées : { key, harmonic, pcs (depuis la tonique), out (notes jouées hors gamme), fit }.
+ */
+export function guessScales(played) {
+  const w = Array(12).fill(0);
+  const bass = Array(12).fill(0);
+  played.forEach((n) => { w[pc(n)] += 1; if (n < 55) bass[pc(n)] += 1; });
+  const total = w.reduce((a, b) => a + b, 0);
+  if (!total) return [];
+  const cands = [];
+  for (let t = 0; t < 12; t++) {
+    cands.push({ key: { tonic: t, mode: 'major' }, harmonic: false, steps: SCALES.major });
+    cands.push({ key: { tonic: t, mode: 'minor' }, harmonic: false, steps: SCALES.minor });
+    // le mineur harmonique seulement s'il sert : la sensible (7e haussée) a été jouée
+    if (w[pc(t + 11)] && w[pc(t + 8)] + w[pc(t + 3)]) cands.push({ key: { tonic: t, mode: 'minor' }, harmonic: true, steps: HARMONIC_MINOR });
+  }
+  const res = cands.map((c) => {
+    const pcs = c.steps.map((s) => pc(c.key.tonic + s));
+    const set = new Set(pcs);
+    let fit = 0, outW = 0;
+    for (let p = 0; p < 12; p++) if (set.has(p)) fit += w[p]; else outW += w[p];
+    const t = c.key.tonic;
+    const third = c.key.mode === 'minor' ? 3 : 4;
+    const tonic = 2 * w[t] + 3 * bass[t] + w[pc(t + 7)] + bass[pc(t + 7)] + w[pc(t + third)];
+    const score = (fit - 3 * outW) * 10 + tonic - (c.harmonic ? 5 : 0);
+    const out = [...new Set(played.map(pc))].filter((p) => !set.has(p));
+    return { key: c.key, harmonic: c.harmonic, pcs, out, fit: fit / total, score };
+  });
+  return res.sort((a, b) => b.score - a.score);
+}
+
+/** Noms des notes d'une gamme trouvée par guessScales, depuis la tonique (La Si Do Ré Mi Fa Sol♯). */
+export function scaleNoteNames(g, fr = false) {
+  return g.pcs.map((p, i) => (g.harmonic && i === 6 ? renderParts(partsAbove(p, g.key.tonic, 6, g.key), fr) : spell(p, g.key, fr)));
+}
+
+/** Nom d'une gamme trouvée : « La mineur harmonique », « Sol majeur ». */
+export const scaleName = (g, fr = false) => keyName(g.key, fr) + (g.harmonic ? ' harmonique' : '');

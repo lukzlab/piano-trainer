@@ -2,7 +2,7 @@
 
 const KEY = 'pianolab.v2';
 
-const empty = () => ({ songs: [], settings: { fr: false, pedal: 67, level: 0 } });
+const empty = () => ({ songs: [], settings: { fr: false, pedal: 'lm', level: 0 } });
 
 let data = load();
 
@@ -19,7 +19,7 @@ export const settings = () => data.settings;
 export const songs = () => data.songs;
 export const getSong = (id) => data.songs.find((s) => s.id === id);
 
-export function addSong({ title, videoId = null, key = null, example = null, sections = null }) {
+export function addSong({ title, videoId = null, key = null, example = null, sections = null, free = false }) {
   const song = {
     id: Date.now().toString(36),
     title: title || 'Nouveau morceau',
@@ -30,6 +30,7 @@ export function addSong({ title, videoId = null, key = null, example = null, sec
     updated: new Date().toISOString(),
   };
   if (example) song.example = example;
+  if (free) song.free = true; // exploration libre, sans vidéo au départ
   data.songs.unshift(song);
   save();
   return song;
