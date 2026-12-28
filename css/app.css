@@ -320,3 +320,4 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 #app { height: 100%; }
 .song { height: 100dvh; box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom, 0px); }
 .live-sub.rootless { color: var(--f-d); margin-top: 4px; } .live-sub.rootless b { font-weight: 600; }
+.live-sub.decide { color: var(--text2); margin-top: 4px; } .live-sub.decide b { color: var(--accent); }

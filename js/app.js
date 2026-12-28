@@ -605,6 +605,19 @@ function renderLive() {
   });
 }
 
+/** Comment trancher à l'oreille entre deux gammes proches : la note qui les sépare. */
+function decideHint(g1, g2) {
+  const nm = (g, p) => esc(T.scaleNoteNames(g, fr())[g.pcs.indexOf(p)]);
+  const only1 = g1.pcs.filter((p) => !g2.pcs.includes(p));
+  const only2 = g2.pcs.filter((p) => !g1.pcs.includes(p));
+  const n1 = esc(T.scaleName(g1, fr())), n2 = esc(T.scaleName(g2, fr()));
+  if (!only1.length) return `Mêmes notes que ${n2} : c’est la note où la musique se pose qui décide.`;
+  if (only1.length === 1 && only2.length === 1) {
+    return `Pour trancher, joue <b>${nm(g1, only1[0])}</b> (${n1}) puis <b>${nm(g2, only2[0])}</b> (${n2}) sur la musique : celle qui sonne faux élimine sa gamme.`;
+  }
+  return '';
+}
+
 function renderScaleCard(el, card) {
   const sg = scaleGuess();
   card.querySelector('.scale-actions').hidden = !sg;
@@ -618,7 +631,8 @@ function renderScaleCard(el, card) {
   const outNames = best.out.map((p) => T.spell(p, best.key, fr()));
   el.innerHTML = `<div class="live-name scale-name">${esc(T.scaleName(best, fr()))}</div>
     <div class="scale-notes">${names.map((n, i) => `<span class="${heard.has(best.pcs[i]) ? 'hit' : ''}${i === 0 ? ' tonic' : ''}">${esc(n)}</span>`).join('')}</div>
-    <div class="live-sub">${distinct < 5 ? 'À confirmer : joue encore quelques notes. ' : ''}${alts.length ? 'Ou bien : ' + alts.map((x) => esc(T.scaleName(x, fr()))).join(' · ') : ''}${outNames.length ? (alts.length || distinct < 5 ? '<br>' : '') + 'Hors gamme : ' + outNames.map(esc).join(' ') : ''}</div>`;
+    <div class="live-sub">${distinct < 5 ? 'À confirmer : joue encore quelques notes. ' : ''}${alts.length ? 'Ou bien : ' + alts.map((x) => esc(T.scaleName(x, fr()))).join(' · ') : ''}${outNames.length ? (alts.length || distinct < 5 ? '<br>' : '') + 'Hors gamme : ' + outNames.map(esc).join(' ') : ''}</div>
+    ${alts.length ? `<div class="live-sub decide">${decideHint(best, alts[0])}</div>` : ''}`;
   card.querySelector('[data-sa="use"]').onclick = () => {
     state.song.key = { ...best.key };
     store.touch(state.song);
