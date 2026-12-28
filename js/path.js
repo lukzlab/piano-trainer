@@ -67,7 +67,18 @@ export const STEPS = [
     example: () => [chord(0, 'maj'), chord(0, 'm')],
   },
   {
-    id: 'mineures', n: 3, kind: 'scale', rounds: 6, title: 'Les gammes mineures',
+    id: 'majeures', n: 3, kind: 'scale', rounds: 6, title: 'Les gammes majeures, en automatique',
+    goal: 'Jouer toutes les gammes majeures sans avoir à les reconstruire.',
+    task: 'Joue la gamme majeure demandée en montant, note par note, de la tonique jusqu’à la tonique suivante (8 notes). Les noms se dévoilent au fur et à mesure.',
+    lesson: [
+      'Toutes les gammes majeures ont la même forme : <b>ton, ton, demi-ton, ton, ton, ton, demi-ton</b>.',
+      'Pour les retenir par cœur, suis le cercle : chaque gamme a <b>un dièse de plus</b> en tournant vers la droite (Do, Sol, Ré, La, Mi…), <b>un bémol de plus</b> vers la gauche (Fa, Si♭, Mi♭, La♭…).',
+      'Le nouveau dièse est toujours la 7e note (Fa♯ en Sol). Le nouveau bémol est toujours la 4e note (Si♭ en Fa).',
+    ],
+    example: () => ({ scale: { tonic: 7, offs: [0, 2, 4, 5, 7, 9, 11, 12] } }),
+  },
+  {
+    id: 'mineures', n: 4, kind: 'scale', rounds: 6, title: 'Les gammes mineures',
     goal: 'Jouer la gamme mineure naturelle et harmonique depuis n’importe quelle note.',
     task: 'Joue la gamme demandée en montant, note par note, de la tonique jusqu’à la tonique suivante (8 notes).',
     lesson: [
@@ -75,10 +86,32 @@ export const STEPS = [
       'Dans la <b>mineure harmonique</b>, on monte la 7e note d’un demi-ton : en La mineur, Sol devient Sol♯.',
       'Cette note collée à la tonique crée l’attente qu’on a trouvée dans Bruno (le Si naturel en Do mineur).',
     ],
-    example: () => ({ scale: { tonic: 9, harmonic: true } }),
+    example: () => ({ scale: { tonic: 9, offs: [0, 2, 3, 5, 7, 8, 10, 12, 0, 2, 3, 5, 7, 8, 11, 12] } }),
   },
   {
-    id: 'degres', n: 4, kind: 'degree', rounds: 10, title: 'Les accords d’une gamme majeure',
+    id: 'relatives', n: 5, kind: 'scale', rounds: 8, title: 'Relative et homonyme : passer de majeur à mineur',
+    goal: 'Passer en un réflexe d’une gamme à sa sœur : la relative (mêmes notes) ou l’homonyme (même tonique).',
+    task: 'L’appli donne une gamme et demande sa relative ou son homonyme. Trouve laquelle c’est et joue-la en montant (8 notes). La gamme mineure est la naturelle.',
+    lesson: [
+      '<b>Relative</b> : mêmes notes, autre point de départ. La relative mineure commence <b>3 demi-tons sous</b> la tonique majeure (Do majeur → La mineur). Dans l’autre sens, 3 demi-tons au-dessus (Mi mineur → Sol majeur).',
+      '<b>Homonyme</b> : même tonique, autre couleur. Do majeur → Do mineur : la 3e, la 6e et la 7e descendent d’un demi-ton (Mi♭, La♭, Si♭).',
+      'Sur la boussole, la relative est juste à l’intérieur de la majeure (Do et Lam sont voisins).',
+    ],
+    example: () => ({ scale: { tonic: 0, offs: [0, 2, 4, 5, 7, 9, 11, 12, -3, -1, 0, 2, 4, 5, 7, 9] } }),
+  },
+  {
+    id: 'transposer', n: 6, kind: 'scale', rounds: 8, title: 'Transposer une mélodie',
+    goal: 'Rejouer une petite mélodie dans une autre tonalité, en pensant en degrés de la gamme.',
+    task: 'L’appli joue une courte mélodie dans une tonalité (ses notes s’allument). Rejoue-la, note par note, dans la tonalité demandée.',
+    lesson: [
+      '<b>Transposer</b>, c’est rejouer la même chose plus haut ou plus bas : les écarts entre les notes restent identiques.',
+      'Le plus sûr : penser en <b>degrés</b>. Do – Mi – Sol en Do majeur, c’est 1 – 3 – 5. En Ré majeur, 1 – 3 – 5 donne Ré – Fa♯ – La.',
+      'C’est exactement ce que tu fais quand tu reprends un morceau dans une tonalité plus confortable.',
+    ],
+    example: () => ({ scale: { tonic: 0, offs: [0, 2, 4, 7, 4, 0, 2, 4, 2, 4, 6, 9, 6, 2] } }),
+  },
+  {
+    id: 'degres', n: 7, kind: 'degree', rounds: 10, title: 'Les accords d’une gamme majeure',
     goal: 'Savoir quel accord se cache derrière chaque chiffre romain, dans chaque tonalité.',
     task: 'L’appli donne une tonalité et un chiffre romain. Joue l’accord correspondant : construis-le avec les notes de la gamme.',
     lesson: [
@@ -89,7 +122,7 @@ export const STEPS = [
     example: () => MAJOR_DEGREES.slice(0, 6).map((d) => chord(d.off, d.q)),
   },
   {
-    id: 'suites', n: 5, kind: 'degseq', rounds: 6, title: 'Des suites en degrés',
+    id: 'suites', n: 8, kind: 'degseq', rounds: 6, title: 'Des suites en degrés',
     goal: 'Jouer une suite d’accords donnée en chiffres romains, dans une tonalité, puis dans une autre.',
     task: 'L’appli donne une tonalité et une suite de degrés (par exemple V – vi – IV). Joue les accords dans l’ordre. Ensuite, la même suite revient dans une autre tonalité.',
     lesson: [
@@ -100,7 +133,7 @@ export const STEPS = [
     example: () => [chord(7, 'maj'), chord(9, 'm'), chord(5, 'maj')],
   },
   {
-    id: 'fonctions', n: 6, kind: 'ear', rounds: 10, title: 'Maison, départ, tension (I, IV, V)',
+    id: 'fonctions', n: 9, kind: 'ear', rounds: 10, title: 'Maison, départ, tension (I, IV, V)',
     goal: 'Reconnaître à l’oreille le rôle des trois accords principaux.',
     task: 'L’appli joue l’accord de la tonalité (la maison), puis un accord mystère. Touche son rôle : I, IV ou V.',
     lesson: [
@@ -113,7 +146,7 @@ export const STEPS = [
     example: () => [chord(0, 'maj'), chord(5, 'maj'), chord(7, 'maj'), chord(0, 'maj')],
   },
   {
-    id: 'quatre', n: 7, kind: 'ear', rounds: 10, title: 'Les quatre accords de la pop (+ vi)',
+    id: 'quatre', n: 10, kind: 'ear', rounds: 10, title: 'Les quatre accords de la pop (+ vi)',
     goal: 'Reconnaître I, IV, V et vi : de quoi relever des centaines de chansons.',
     task: 'L’appli joue la maison (I), puis un accord mystère. Touche son degré : I, IV, V ou vi.',
     lesson: [
@@ -123,7 +156,7 @@ export const STEPS = [
     example: () => [chord(0, 'maj'), chord(7, 'maj'), chord(9, 'm'), chord(5, 'maj')],
   },
   {
-    id: 'septiemes', n: 8, kind: 'chord', rounds: 10, title: 'Les accords de 7e',
+    id: 'septiemes', n: 11, kind: 'chord', rounds: 10, title: 'Les accords de 7e',
     goal: 'Construire maj7, 7 et m7 sur n’importe quelle note.',
     task: 'L’appli affiche le nom d’un accord de 7e. Joue ses notes ensemble. La quinte peut manquer, mais la tierce et la 7e doivent y être.',
     lesson: [
@@ -135,7 +168,7 @@ export const STEPS = [
     example: () => [chord(0, 'M7'), chord(0, '7'), chord(0, 'm7')],
   },
   {
-    id: 'mineur', n: 9, kind: 'degree', rounds: 10, title: 'Les accords d’une gamme mineure',
+    id: 'mineur', n: 12, kind: 'degree', rounds: 10, title: 'Les accords d’une gamme mineure',
     goal: 'Construire les accords d’un morceau en mineur, et comprendre pourquoi le V est majeur.',
     task: 'L’appli donne une tonalité mineure et un chiffre romain. Joue l’accord correspondant.',
     lesson: [
@@ -146,7 +179,7 @@ export const STEPS = [
     example: () => [chord(9, 'm'), chord(2, 'm'), chord(4, '7'), chord(9, 'm')],
   },
   {
-    id: 'enchainer', n: 10, kind: 'chain', rounds: 4, title: 'Enchaîner sans sauter (renversements)',
+    id: 'enchainer', n: 13, kind: 'chain', rounds: 4, title: 'Enchaîner sans sauter (renversements)',
     goal: 'Passer d’un accord à l’autre en bougeant la main le moins possible.',
     task: 'Joue les accords dans l’ordre. Un accord n’est validé que si ta main droite ne saute pas : chaque note bouge de 2 demi-tons au plus, ou reste en place.',
     lesson: [
@@ -157,7 +190,7 @@ export const STEPS = [
     example: () => ({ chain: [chord(0, 'maj'), chord(5, 'maj'), chord(7, 'maj'), chord(0, 'maj')] }),
   },
   {
-    id: 'defis', n: 11, kind: 'drills', rounds: 0, title: 'Les défis : tension, transposition, oreille',
+    id: 'defis', n: 14, kind: 'drills', rounds: 0, title: 'Les défis : tension, transposition, oreille',
     goal: 'Mélanger tout ce qui précède, sur de vraies situations de morceaux.',
     task: '',
     lesson: [],
@@ -178,7 +211,7 @@ export function sessionPlan(progress, rng = Math.random) {
   if (done.length) {
     // La révision se fait souvent à l'envers : reconnaître ce qu'on sait déjà jouer.
     const r = pick(done, rng);
-    const inv = REVERSIBLE.includes(r.kind) && (!progress[r.id + INV]?.validated || rng() < 0.5);
+    const inv = canReverse(r) && (!progress[r.id + INV]?.validated || rng() < 0.5);
     plan.push({ id: r.id, rounds: 4, review: true, ...(inv ? { inv: true } : {}) });
   }
   if (cur.kind === 'drills') plan.push({ id: 'tension' }, { id: 'tour' }, { id: 'mystere' });
@@ -220,6 +253,48 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
       const d = pick(minor ? MINOR_DEGREES : MAJOR_DEGREES, rng);
       const target = chord(key.tonic + d.off, d.q);
       return { sig: key.tonic + d.roman, key, target, roman: d.roman, midis: voice(target), big: d.roman };
+    });
+  }
+  if (step.id === 'majeures') {
+    return fresh(() => {
+      const key = { tonic: pick(pool(MAJOR_ORDER, s), rng), mode: 'major' };
+      return { sig: key.tonic, ...scaleData(key, MAJOR, fr), big: keyName(key, fr) };
+    });
+  }
+  if (step.id === 'relatives') {
+    return fresh(() => {
+      const fromMajor = rng() < 0.5, relative = rng() < 0.6;
+      const src = fromMajor ? { tonic: pick(pool(MAJOR_ORDER, s), rng), mode: 'major' } : { tonic: pick(pool(MINOR_ORDER, s), rng), mode: 'minor' };
+      const key = relative
+        ? (fromMajor ? { tonic: pc(src.tonic - 3), mode: 'minor' } : { tonic: pc(src.tonic + 3), mode: 'major' })
+        : { tonic: src.tonic, mode: fromMajor ? 'minor' : 'major' };
+      const what = (relative ? 'Relative ' : 'Homonyme ') + (fromMajor ? 'mineure' : 'majeure');
+      const why = relative
+        ? `mêmes notes que ${keyName(src, fr)}, en partant de ${spell(key.tonic, key, fr)}`
+        : `même tonique que ${keyName(src, fr)}, autre couleur`;
+      return {
+        sig: src.tonic + src.mode + relative, ...scaleData(key, key.mode === 'major' ? MAJOR : NAT_MINOR, fr), wheelKey: src,
+        big: `${what} de ${keyName(src, fr)}`, answerName: keyName(key, fr) + (key.mode === 'minor' ? ' naturelle' : ''), why,
+        sub: relative ? 'Relative = mêmes notes. Trouve sa tonique, puis joue ses 8 notes en montant.' : 'Homonyme = même tonique. Joue la gamme de l’autre couleur, 8 notes en montant.',
+      };
+    });
+  }
+  if (step.id === 'transposer') {
+    return fresh(() => {
+      const motif = pick(MOTIFS, rng);
+      const order = pool(MAJOR_ORDER, s);
+      const from = { tonic: pick(order, rng), mode: 'major' };
+      let to; do to = { tonic: pick(order.length > 1 ? order : MAJOR_ORDER.slice(0, 3), rng), mode: 'major' }; while (to.tonic === from.tonic);
+      const at = (key) => motif.map((dg) => pc(key.tonic + MAJOR[dg]));
+      const base = (key) => 57 + pc(key.tonic - 57);
+      const src = at(from).map((p, i) => base(from) + MAJOR[motif[i]]);
+      const pcs = at(to);
+      return {
+        sig: motif.join() + to.tonic, key: to, wheelKey: to, pcs, midis: motif.map((dg) => base(to) + MAJOR[dg]),
+        names: pcs.map((p) => spell(p, to, fr)), big: 'Transpose en ' + keyName(to, fr), answerName: 'Mélodie en ' + keyName(to, fr),
+        source: { key: from, midis: src, names: at(from).map((p) => spell(p, from, fr)), degrees: motif.map((dg) => dg + 1) },
+        sub: `La mélodie en ${keyName(from, fr)} : ${at(from).map((p) => spell(p, from, fr)).join(' – ')} (degrés ${motif.map((dg) => dg + 1).join(' – ')}). Rejoue-la en ${keyName(to, fr)}.`,
+      };
     });
   }
   if (step.kind === 'scale') {
@@ -300,11 +375,24 @@ export const checkChord = (held, round) => matches(held, round.target);
 /** Notes d'un accord, écrites pour l'affichage. */
 export const chordNotes = notesOf;
 
+// ───────────────────────────────────────── gammes
+
+const MAJOR = [0, 2, 4, 5, 7, 9, 11, 12];
+const NAT_MINOR = [0, 2, 3, 5, 7, 8, 10, 12];
+// petites mélodies, en degrés de la gamme majeure (0 = tonique)
+const MOTIFS = [[0, 1, 2, 4], [4, 3, 2, 1, 0], [0, 2, 4, 2, 0], [0, 1, 2, 3, 4], [2, 1, 0, 1, 2], [4, 5, 4, 2, 0], [0, 4, 5, 4], [0, 2, 1, 3, 2, 4]];
+
+function scaleData(key, offs, fr) {
+  const pcs = offs.map((o) => pc(key.tonic + o));
+  const base = 57 + pc(key.tonic - 57);
+  return { key, pcs, midis: offs.map((o) => base + o), names: pcs.map((p) => spell(p, key, fr)) };
+}
+
 // ───────────────────────────────────────── à l'envers : reconnaître au lieu de jouer
 
 export const INV = '~inv';
 export const REVERSIBLE = ['chord', 'scale', 'degree', 'degseq'];
-export const canReverse = (step) => REVERSIBLE.includes(step.kind);
+export const canReverse = (step) => REVERSIBLE.includes(step.kind) && !['relatives', 'transposer'].includes(step.id);
 
 export const REVERSE_TASK = {
   chord: 'Les touches d’un accord s’allument et il sonne. Trouve son nom parmi les propositions. Astuce : cherche la fondamentale, puis compte les demi-tons jusqu’à la note du milieu.',
@@ -340,6 +428,13 @@ export function makeReverse(step, ctx, rng = Math.random, last = null, fr = fals
         answer: opts[0].id, choices: shuffle(opts, rng), sound: [...midis.map((m) => ({ midis: [m], dur: 0.4 })), { midis, dur: 1.6 }],
       };
     });
+  }
+  if (step.id === 'majeures') {
+    const r = makeRound(step, ctx, rng, last, fr);
+    const t = r.key.tonic;
+    const maj = (x) => ({ id: 'M' + pc(x), label: keyName({ tonic: pc(x), mode: 'major' }, fr) });
+    const opts = [maj(t), maj(t + 7), maj(t + 5), { id: 'm' + pc(t - 3), label: keyName({ tonic: pc(t - 3), mode: 'minor' }, fr) + ' naturelle' }];
+    return { ...r, inv: true, show: [], answer: opts[0].id, choices: shuffle(opts, rng), sound: r.midis.map((m) => ({ midis: [m], dur: 0.4 })), seq: r.midis.map((m) => [m]) };
   }
   if (step.kind === 'scale') {
     const r = makeRound(step, ctx, rng, last, fr);

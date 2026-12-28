@@ -95,7 +95,7 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 
 ## Parcours progressif (js/path.js)
 
-- 11 étapes (dont 5 « Des suites en degrés » : une suite donnée en chiffres romains, puis la même dans une autre tonalité), chacune = une mini-leçon (affichée la première fois, puis bouton « Leçon ») + des exercices sur une seule idée :
+- 14 étapes (dont 3 gammes majeures, 5 relative/homonyme, 6 transposer une mélodie, 8 « Des suites en degrés » : une suite donnée en chiffres romains, puis la même dans une autre tonalité), chacune = une mini-leçon (affichée la première fois, puis bouton « Leçon ») + des exercices sur une seule idée :
   1 triades, 2 majeur/mineur à l'oreille, 3 gammes mineures (naturelle, harmonique), 4 degrés en majeur,
   5 I/IV/V à l'oreille, 6 I/IV/V/vi, 7 accords de 7e, 8 degrés en mineur, 9 enchaîner sans sauter, 10 les trois défis.
 - Validée à 80 % du premier coup sans indice (`isPass`). Toutes les étapes restent ouvertes ; la séance du jour =

@@ -107,3 +107,26 @@ test('à l’envers : une seule bonne réponse, présente parmi les choix', asyn
   const plan = P.sessionPlan({ triades: { validated: true } }, () => 0);
   assert.deepEqual(plan[0], { id: 'triades', rounds: 4, review: true, inv: true });
 });
+
+test('gammes majeures, relatives, homonymes, transposition', async () => {
+  const P = await import('../js/path.js');
+  const maj = P.makeRound(P.stepById('majeures'), P.startStep(P.stepById('majeures'), 9), seq(4.5 / 12)); // Si♭ (5e du cercle)
+  assert.equal(maj.big, 'B♭ majeur');
+  assert.deepEqual(maj.names, ['B♭', 'C', 'D', 'E♭', 'F', 'G', 'A', 'B♭']);
+  const rel = P.stepById('relatives');
+  // depuis Sol majeur (2e du cercle), relative
+  const r = P.makeRound(rel, P.startStep(rel, 0), seq(0.2, 0.3, 0.4));
+  assert.equal(r.big, 'Relative mineure de G majeur');
+  assert.deepEqual(r.names, ['E', 'F♯', 'G', 'A', 'B', 'C', 'D', 'E']);
+  // homonyme de La mineur → La majeur
+  const h = P.makeRound(rel, P.startStep(rel, 0), seq(0.7, 0.9, 0));
+  assert.equal(h.big, 'Homonyme majeure de A mineur');
+  assert.equal(h.names[2], 'C♯');
+  const t = P.makeRound(P.stepById('transposer'), P.startStep(P.stepById('transposer'), 0), seq(0, 0, 0.5));
+  assert.notEqual(t.key.tonic, t.source.key.tonic);
+  assert.equal(t.pcs.length, t.source.midis.length);
+  // mêmes écarts entre les notes
+  const gaps = (xs) => xs.slice(1).map((x, i) => x - xs[i]);
+  assert.deepEqual(gaps(t.midis), gaps(t.source.midis));
+  assert.ok(!P.canReverse(rel) && P.canReverse(P.stepById('majeures')));
+});

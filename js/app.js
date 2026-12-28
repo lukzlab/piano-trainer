@@ -1071,8 +1071,8 @@ function playLessonExample() {
     steps = v.map((m) => ({ midis: m, dur: 1.3 }));
     show = (i) => showKeys(v[i], ex[i], key);
   } else if (ex.scale) {
-    const offs = [0, 2, 3, 5, 7, 8, 10, 12, 0, 2, 3, 5, 7, 8, 11, 12];
-    const m = offs.map((o) => 57 + o);
+    const base = 57 + T.pc(ex.scale.tonic - 57);
+    const m = ex.scale.offs.map((o) => base + o);
     steps = m.map((n) => ({ midis: [n], dur: 0.32 }));
     show = (i) => showKeys([m[i]]);
   } else {
@@ -1121,7 +1121,9 @@ function nextRound() {
     d.prevHeld = new Set(state.held);
     d.chainPrev = null;
     if (d.inv) showKeys(d.data.show);
+    if (d.data.source) showKeys(d.data.source.midis);
     renderDrill();
+    if (d.data.source) drillSound();
     if (def.kind === 'ear' || d.inv) drillSound();
     return;
   }
@@ -1149,7 +1151,7 @@ function drillSound() {
   if (isStep(d.def)) {
     if (k === 'ear') seq(d.data.sound);
     else if (k === 'chain' || k === 'degseq') seq(d.data.midis.map((m) => ({ midis: m, dur: 1.1 })));
-    else if (k === 'scale') seq(d.data.midis.map((n) => ({ midis: [n], dur: 0.35 })));
+    else if (k === 'scale') seq((d.data.source && !d.done ? d.data.source.midis : d.data.midis).map((n) => ({ midis: [n], dur: d.data.source ? 0.5 : 0.35 })));
     else playChord(d.data.midis, 2);
     return;
   }
@@ -1190,12 +1192,16 @@ function drillNotes(kind) {
       if (kind !== 'on') return;
       for (const n of fresh) {
         const r = P.scaleNote(n, d.data, d.step);
+        if (d.data.source && !d.hint) showKeys(null); // il commence : on éteint la mélodie d'origine
         if (r === 'next') { d.step++; d.msg = ''; if (d.step >= d.data.pcs.length) { drillSuccess(); return; } }
         if (r === 'wrong') {
           d.tries++;
+          const len = d.data.pcs.length;
           d.msg = d.step === 0
-            ? `Commence par la tonique, <b>${esc(d.data.names[0])}</b>.`
-            : `<b>${esc(T.spell(n, d.data.key, fr()))}</b> n’est pas la note suivante. Tu en es à la note ${d.step + 1} sur 8, juste après <b>${esc(d.data.names[d.step - 1])}</b>.`;
+            ? (def.id === 'relatives' ? 'Ce n’est pas la tonique de cette gamme. Relative : 3 demi-tons sous la tonique majeure, ou au-dessus de la tonique mineure. Homonyme : la même tonique.'
+              : def.id === 'transposer' ? `Pas cette note : la mélodie commence sur le degré ${d.data.source.degrees[0]} de ${esc(T.keyName(d.data.key, fr()))}.`
+              : `Commence par la tonique, <b>${esc(d.data.names[0])}</b>.`)
+            : `<b>${esc(T.spell(n, d.data.key, fr()))}</b> n’est pas la note suivante. Tu en es à la note ${d.step + 1} sur ${len}, juste après <b>${esc(d.data.names[d.step - 1])}</b>.`;
         }
       }
       renderDrill();
@@ -1359,7 +1365,7 @@ function drillSuccess(res = {}) {
     const t = d.data.target;
     if (def.kind === 'chord') d.msg = `✓ ${nmIn(t, k)} : ${notesIn(t, k)}.`;
     if (def.kind === 'degree') d.msg = `✓ Le <b>${esc(d.data.roman)}</b> de ${esc(T.keyName(k, fr()))}, c’est ${nmIn(t, k)} (${notesIn(t, k)}).`;
-    if (def.kind === 'scale') d.msg = `✓ ${esc(d.data.big)} : ${esc(d.data.names.join(' '))}.`;
+    if (def.kind === 'scale') d.msg = `✓ ${esc(d.data.answerName || d.data.big)} : ${esc(d.data.names.join(' '))}${d.data.why ? ' — ' + esc(d.data.why) : ''}.`;
     if (def.kind === 'chain') d.msg = `✓ ${esc(d.data.title)} en ${esc(T.keyName(k, fr()))}, sans sauter.`;
     if (def.kind === 'degseq') d.msg = `✓ ${esc(d.data.romans.join(' – '))} en ${esc(T.keyName(k, fr()))} : ${d.data.chords.map((c) => nmIn(c, k)).join(' – ')}.${d.data.second ? '' : ' Même suite, autre tonalité ensuite.'}`;
     if (def.kind === 'ear') {
@@ -1454,7 +1460,7 @@ function drillSkip() {
     if (def.kind === 'scale') {
       showKeys(d.data.midis);
       drillSound();
-      d.msg = `La gamme : ${esc(d.data.names.join(' '))}.`;
+      d.msg = `${def.id === 'transposer' ? 'La mélodie' : 'La gamme'} : ${esc(d.data.names.join(' '))}.`;
     } else if (def.kind === 'degseq') {
       drillSound();
       d.msg = `La réponse : ${d.data.chords.map((c) => nmIn(c, k)).join(' – ')}.`;
@@ -1484,7 +1490,7 @@ function drillPedal() {
   if (!d || d.summary) return;
   if (d.def && d.def.id === 'releve') { challengePedal(); return; }
   if (d.lesson || d.done) nextRound();
-  else if (d.inv || !isStep(d.def) || ['ear', 'chain', 'scale'].includes(d.def.kind)) drillSound();
+  else if (d.inv || !isStep(d.def) || ['ear', 'chain', 'scale'].includes(d.def.kind) && d.def.id !== 'relatives') drillSound();
 }
 
 function renderLessonCard() {
@@ -1537,9 +1543,10 @@ function renderDrill() {
         <div class="d-sub">${d.done ? notesIn(t, k) : 'Compte les notes de la gamme depuis la tonique (I = la tonique), puis empile une note sur deux. Bloqué ? L’indice éclaire la tonalité sur la boussole.'}</div>`;
     }
     if (def.kind === 'scale') {
-      body = `<div class="d-key">Joue en montant, note par note</div><div class="d-big">${esc(d.data.big)}</div>
+      const head = def.id === 'transposer' ? 'Rejoue la mélodie, note par note' : def.id === 'relatives' ? 'Trouve la gamme, puis joue-la en montant' : 'Joue en montant, note par note';
+      body = `<div class="d-key">${head}</div><div class="d-big">${esc(d.data.big)}${d.done && d.data.answerName && def.id === 'relatives' ? ` <span class="d-arrow">= ${esc(d.data.answerName)}</span>` : ''}</div>
         <div class="d-chips">${d.data.names.map((x, i) => `<span class="d-chip ${i < d.step ? 'ok' : i === d.step && !d.done ? 'cur' : ''}"><b>${i < d.step || d.done ? esc(x) : '?'}</b><i>${i + 1}</i></span>`).join('')}</div>
-        <div class="d-sub">De la tonique jusqu’à la tonique suivante : 8 notes.</div>`;
+        <div class="d-sub">${esc(d.data.sub || 'De la tonique jusqu’à la tonique suivante : 8 notes.')}</div>`;
     }
     if (def.kind === 'ear') {
       const head = def.id === 'oreille' ? 'Écoute cet accord' : `En ${kn}. La maison (I), c’est ${nm({ root: k.tonic, quality: 'maj', bass: k.tonic })}`;
@@ -1572,7 +1579,7 @@ function renderDrill() {
       <div class="d-sub">${d.round === 0 ? 'Quatre accords posent la tonalité, puis l’accord mystère sonne. ' : 'La maison, puis l’accord mystère. '}Retrouve-le au clavier.</div>`;
   }
   const last = d.round + 1 >= d.rounds;
-  const hearable = d.inv || !step || ['ear', 'chain', 'scale'].includes(def.kind);
+  const hearable = d.inv || !step || ['ear', 'chain', 'scale'].includes(def.kind) && !(def.id === 'relatives' && !d.done);
   const hearLabel = d.inv || def.kind === 'ear' || !step ? '▶ Réécouter' : '▶ Écouter';
   const actions = d.done
     ? `<button class="btn primary" data-da="next">${last ? (d.i + 1 >= d.plan.length ? 'Voir le bilan' : 'Exercice suivant') : 'Suivant'} →</button>
@@ -1585,7 +1592,7 @@ function renderDrill() {
   $('#d-card').innerHTML = `<div class="d-intro"><b>Consigne :</b> ${esc(d.inv ? P.REVERSE_TASK[def.kind] : step ? def.task : def.intro)}</div>${body}
     <div class="d-msg ${d.done ? 'ok' : ''}">${d.msg || ''}</div>
     <div class="d-actions">${actions}</div>
-    <div class="d-foot">${d.done ? (d.def.kind === 'scale' && !d.inv ? 'Rejoue la gamme autant de fois que tu veux. Pour passer : pédale, Suivant, ou garde une touche enfoncée une seconde et demie.' : d.auto ? 'Du premier coup : on passe à la suite…' : 'Pour continuer : touche Suivant, la pédale, ou joue directement la suite.') : hearable ? 'Pédale : réécouter' : ''}</div>`;
+    <div class="d-foot">${d.done ? (d.def.kind === 'scale' && !d.inv ? 'Rejoue-la autant de fois que tu veux. Pour passer : pédale, Suivant, ou garde une touche enfoncée une seconde et demie.' : d.auto ? 'Du premier coup : on passe à la suite…' : 'Pour continuer : touche Suivant, la pédale, ou joue directement la suite.') : hearable ? 'Pédale : réécouter' : ''}</div>`;
   $('#d-card').querySelectorAll('[data-da]').forEach((b) => {
     b.onclick = () => ({ next: nextRound, hear: drillSound, hint: drillHint, skip: drillSkip, lesson: openLesson })[b.dataset.da]();
   });
@@ -1601,7 +1608,7 @@ function drillWheel() {
   const box = $('.drill-wheel');
   el.style.width = el.style.height = Math.max(160, Math.min(box.clientHeight, box.clientWidth, 520)) + 'px';
   if (d.lesson) {
-    const key = d.def.id === 'mineur' || d.def.id === 'mineures' ? { tonic: 9, mode: 'minor' } : { tonic: 0, mode: 'major' };
+    const key = d.def.id === 'mineur' || d.def.id === 'mineures' ? { tonic: 9, mode: 'minor' } : { tonic: d.def.id === 'majeures' ? 7 : 0, mode: 'major' };
     el.innerHTML = renderWheel({ key, live: state.live, path: [], fr: fr() });
     return;
   }
@@ -1620,7 +1627,7 @@ function drillWheel() {
   const la = state.live && T.analyze(state.live, k);
   const chain = !d.inv && (d.def.id === 'tour' || d.def.kind === 'chain' || d.def.kind === 'degseq');
   const path = chain ? d.data.chords.slice(0, d.done ? undefined : d.step) : [];
-  el.innerHTML = renderWheel({ key: hideKey ? null : k, live: ear ? null : la && la.rootless ? la.rootless : state.live, path, fr: fr() });
+  el.innerHTML = renderWheel({ key: hideKey ? null : !d.done && d.data.wheelKey ? d.data.wheelKey : k, live: ear ? null : la && la.rootless ? la.rootless : state.live, path, fr: fr() });
 }
 
 function finishDrills() {
