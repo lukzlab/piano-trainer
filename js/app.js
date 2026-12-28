@@ -539,7 +539,9 @@ function renderTransport() {
 function renderKeyBtn() {
   const song = state.song;
   const key = songKey(song);
-  $('#b-key').innerHTML = key ? `${T.keyName(key, fr())}<small>${song.key ? '' : 'auto'}</small>` : 'Tonalité <small>à trouver</small>';
+  const unsure = !song.key && allChords(song).length < 4;
+  $('#b-key').innerHTML = key ? `${T.keyName(key, fr())}${unsure ? ' ?' : ''}<small>${song.key ? '' : unsure ? 'à confirmer' : 'auto'}</small>` : 'Tonalité <small>à trouver</small>';
+  $('#b-key').title = unsure ? 'Devinée sur trop peu d’accords : touche pour la choisir' : '';
 }
 
 function openKeyMenu() {
@@ -641,7 +643,8 @@ function renderChordCard(el) {
   const notes = T.chordPcs(ch).map((p) => names.get(p)).join(' · ');
   el.innerHTML = `<div class="live-name">${esc(T.chordName(ch, key, fr()))}</div>
     ${a ? `<div class="live-roman ${fnClass(a)}">${esc(a.roman)} <span>${esc(fnLabel(a))}</span></div>` : ''}
-    <div class="live-sub">${a && a.note ? esc(a.note) + ' · ' : ''}${notes}</div>`;
+    <div class="live-sub">${a && a.note ? esc(a.note) + ' · ' : ''}${notes}</div>
+    ${a && a.rootless ? `<div class="live-sub rootless">= <b>${esc(T.chordName(a.rootless, key, fr()))}</b> sans sa fondamentale (${esc(T.spell(a.rootless.root, key, fr()))})</div>` : ''}`;
 }
 
 function renderWheelBox() {
@@ -649,7 +652,9 @@ function renderWheelBox() {
   if (!el) return;
   const items = state.items && state.items[state.section];
   const path = items ? items.map((it) => it.ch) : state.song.sections[state.section].chords;
-  el.innerHTML = renderWheel({ key: wheelKey(), live: state.live, path: path.slice(-12), fr: fr() });
+  const lk = wheelKey();
+  const la = state.live && lk && T.analyze(state.live, lk);
+  el.innerHTML = renderWheel({ key: lk, live: la && la.rootless ? la.rootless : state.live, path: path.slice(-12), fr: fr() });
   el.querySelectorAll('.seg').forEach((seg) => {
     seg.onclick = () => {
       const ch = { root: +seg.dataset.root, quality: seg.dataset.quality };

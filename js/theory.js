@@ -10,6 +10,7 @@ const FR = { C: 'Do', D: 'Ré', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
 
 // Nom d'une note hors tonalité : l'usage courant.
 const PLAIN = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const PLAIN_ALT = ['C', 'Db', 'D', 'D#', 'E', 'F', 'Gb', 'G', 'G#', 'A', 'A#', 'B'];
 
 // Écriture habituelle des tonalités (une seule par hauteur).
 const MAJOR_KEY = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -96,7 +97,7 @@ const STEPS = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
  * E G♯ B D (et non A♭). Renvoie une Map hauteur (0–11) → nom.
  */
 export function toneNames(ch, key, fr = false, rp = null) {
-  const r = rp || rootParts(ch.root, key);
+  const r = rp || chordRootParts(ch, key);
   const map = new Map();
   for (const x of Q[ch.quality].iv) {
     let steps = STEPS[x];
@@ -109,6 +110,35 @@ export function toneNames(ch, key, fr = false, rp = null) {
   }
   if (ch.bass !== undefined && !map.has(pc(ch.bass))) map.set(pc(ch.bass), spell(ch.bass, key, fr));
   return map;
+}
+
+/** Coût d'une écriture d'accord : altérations, doubles altérations et notes « bizarres » (C♭, F♭, E♯, B♯). */
+function spellingCost(ch, r) {
+  let cost = 0;
+  for (const x of Q[ch.quality].iv) {
+    const s = withLetter(pc(ch.root + x), (r.letterIdx + STEPS[x]) % 7);
+    if (!s) { cost += 6; continue; }
+    cost += Math.abs(s.alter) + (Math.abs(s.alter) === 2 ? 4 : 0);
+    if ((s.alter === -1 && [0, 3].includes(s.letterIdx)) || (s.alter === 1 && [2, 6].includes(s.letterIdx))) cost += 2;
+  }
+  return cost;
+}
+
+/**
+ * Écriture de la fondamentale d'un accord. Dans le ton : celle de la tonalité.
+ * Hors du ton : la plus lisible des écritures possibles (en La♭ majeur, B° et non C♭°).
+ */
+export function chordRootParts(ch, key) {
+  const inKey = rootParts(ch.root, key);
+  if (!key || !Q[ch.quality]) return inKey;
+  if (chordPcs(ch).every((p) => scalePcs(key).includes(p))) return inKey;
+  const cands = [inKey, parseName(PLAIN[pc(ch.root)]), parseName(PLAIN_ALT[pc(ch.root)])];
+  let best = inKey, bestCost = spellingCost(ch, inKey) - 1; // à égalité, l'écriture du ton
+  for (const c of cands.slice(1)) {
+    const k = spellingCost(ch, c);
+    if (k < bestCost) { best = c; bestCost = k; }
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------- accords
@@ -197,8 +227,11 @@ function subsets(arr) {
 /** Nom affiché : « C♯m7 », « B♭/D »… écrit selon la tonalité si elle est donnée. */
 export function chordName(ch, key, fr = false) {
   if (!ch) return '';
-  const base = spell(ch.root, key, fr) + Q[ch.quality].suf;
-  return ch.bass !== undefined && ch.bass !== ch.root ? base + '/' + spell(ch.bass, key, fr) : base;
+  const rp = chordRootParts(ch, key);
+  const base = renderParts(rp, fr) + Q[ch.quality].suf;
+  if (ch.bass === undefined || ch.bass === ch.root) return base;
+  // la basse est écrite comme une note de l'accord (G/B et non G/C♭)
+  return base + '/' + toneNames(ch, key, fr, rp).get(pc(ch.bass));
 }
 
 export const chordPcs = (ch) => Q[ch.quality].iv.map((x) => pc(ch.root + x));
@@ -224,8 +257,42 @@ const FUNCTION_MINOR = { 0: 'tonique', 2: 'sous-dominante', 3: 'tonique', 5: 'so
  * Situe un accord dans une tonalité.
  * Renvoie {roman, fn, kind, note} — kind : diatonique | dominante-secondaire | emprunt | chromatique.
  */
+const ROOTLESS_Q = ['dim', 'm7b5', 'dim7', 'm6'];
+
+/**
+ * Un accord diminué, demi-diminué ou mineur 6 est très souvent une dominante jouée sans sa
+ * fondamentale : B° = G7 sans G, Dm6 (D F A B) = G9 sans G, B°7 = G7♭9 sans G.
+ * Renvoie {root, quality, score} (la dominante la plus plausible dans la tonalité) ou null.
+ */
+export function rootlessDominant(ch, key) {
+  if (!ch || !ROOTLESS_Q.includes(ch.quality)) return null;
+  const pcs = chordPcs(ch);
+  let best = null;
+  for (let x = 0; x < 12; x++) {
+    if (pcs.includes(x)) continue;
+    const rel = pcs.map((p) => pc(p - x));
+    if (!rel.includes(4) || !rel.includes(10)) continue; // tierce et septième : ce qui fait la dominante
+    if (!rel.every((r) => [1, 2, 4, 7, 9, 10].includes(r))) continue;
+    const target = pc(x + 5);
+    let score = 0;
+    if (key) { if (target === pc(key.tonic)) score = 3; else if (scalePcs(key).includes(target)) score = 1; }
+    const quality = rel.includes(1) ? '7b9' : rel.includes(9) ? '13' : rel.includes(2) ? '9' : '7';
+    if (!best || score > best.score) best = { root: x, quality, score };
+  }
+  return best;
+}
+
+/** Chiffre romain du degré visé par une dominante (« ii », « III »…). */
+function targetRoman(targetOff, key) {
+  const tq = key.mode === 'minor' ? [0, 3, 7, 8, 10].includes(targetOff) : [0, 5, 7].includes(targetOff);
+  const [ts, ta] = DEGREE_OF[targetOff];
+  return ta + (tq ? ROMAN[ts] : ROMAN[ts].toLowerCase());
+}
+
 export function analyze(ch, key) {
   if (!ch || !key) return null;
+  const rl = rootlessDominant(ch, key);
+  const rootless = rl && rl.score > 0 ? { root: rl.root, quality: rl.quality, bass: rl.root } : null;
   const off = pc(ch.root - key.tonic);
   const [step, acc] = DEGREE_OF[off];
   const q = Q[ch.quality];
@@ -243,7 +310,16 @@ export function analyze(ch, key) {
   // En mineur, le V et le vii° viennent de la mineure harmonique : ils restent « dans le ton ».
   const harmonic = key.mode === 'minor' ? [...scale.filter((p) => p !== pc(key.tonic + 10)), pc(key.tonic + 11)] : null;
   if (contains(scale, pcs) || (harmonic && (off === 7 || off === 11) && contains(harmonic, pcs))) {
-    return { roman, fn: fns[off] || 'tonique', kind: 'diatonique', note: '' };
+    return { roman, fn: fns[off] || 'tonique', kind: 'diatonique', note: '', rootless };
+  }
+
+  // Hors du ton mais dominante sans fondamentale : on la lit comme la dominante qu'elle est.
+  if (rootless) {
+    const tOff = pc(rootless.root + 5 - key.tonic);
+    const vs = Q[rootless.quality].suf;
+    if (tOff === 0) return { roman: 'V' + vs, fn: 'dominante', kind: 'diatonique', note: '', rootless };
+    const tr = targetRoman(tOff, key);
+    return { roman: 'V' + vs + '/' + tr, fn: 'dominante', kind: 'dominante-secondaire', note: 'prépare le ' + tr, rootless };
   }
 
   // Dominante secondaire : accord majeur ou 7 qui se résout une quinte plus bas sur un degré du ton.
@@ -251,9 +327,7 @@ export function analyze(ch, key) {
   const target = pc(ch.root + 5);
   const targetOff = pc(target - key.tonic);
   if (isDominant && targetOff !== 0 && scale.includes(target) && fns[targetOff]) {
-    const tq = key.mode === 'minor' ? [0, 3, 7, 8, 10].includes(targetOff) : [0, 5, 7].includes(targetOff);
-    const [ts, ta] = DEGREE_OF[targetOff];
-    const tr = ta + (tq ? ROMAN[ts] : ROMAN[ts].toLowerCase());
+    const tr = targetRoman(targetOff, key);
     return { roman: 'V' + (ch.quality === 'maj' ? '' : suf) + '/' + tr, fn: 'dominante', kind: 'dominante-secondaire', note: 'prépare le ' + tr };
   }
 
