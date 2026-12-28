@@ -216,3 +216,24 @@ input, select { font: inherit; color: inherit; }
   .transport .btn { min-height: 36px; }
   .transport { padding-bottom: 4px; }
 }
+
+/* Recherche de vidéos : un champ, des résultats à toucher */
+.new-song.finder { margin-bottom: 14px; }
+.results { margin: 0 0 28px; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
+.results-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; color: var(--text2); font-size: 13.5px; }
+.results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.result { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 0 0 6px; border-radius: 12px; background: transparent; border: 1px solid transparent; min-width: 0; }
+.result:hover, .result:focus-visible { border-color: var(--line2); background: var(--panel2, rgba(255, 255, 255, 0.03)); }
+.result:active { border-color: rgba(208, 140, 62, 0.5); }
+.result img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: var(--panel3); }
+.result b { font-weight: 500; font-size: 14px; line-height: 1.35; color: var(--text); padding: 2px 4px 0; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.result span { font-size: 12.5px; color: var(--text3); padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.results-msg { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; color: var(--text2); font-size: 14px; line-height: 1.5; }
+.results-msg span { flex-basis: 100%; color: var(--text3); font-size: 13px; }
+/* dans la fiche morceau, les résultats remplissent la zone vidéo et défilent */
+.video-msg:has(.results:not([hidden])) { justify-content: flex-start; overflow-y: auto; }
+.results.compact { width: 100%; margin: 0; padding: 0; background: none; border: 0; text-align: left; }
+.results.compact .results-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.results.compact .result b { font-size: 13px; }
+.results.compact .results-msg { justify-content: center; text-align: center; }
+a.btn { display: inline-flex; align-items: center; color: inherit; text-decoration: none; }

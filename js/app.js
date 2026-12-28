@@ -153,14 +153,15 @@ function showLibrary() {
         <label class="btn small">Restaurer<input type="file" accept="application/json" id="b-import" hidden></label>
       </div>
     </div>
-    <form class="new-song" id="new-song">
-      <input id="yt-link" placeholder="Colle le lien d’une vidéo YouTube" autocomplete="off" inputmode="url">
-      <button class="btn primary">Étudier ce morceau</button>
+    <form class="new-song finder" id="new-song">
+      <input id="yt-link" type="search" enterkeyhint="search" placeholder="Cherche un morceau, ou colle un lien YouTube" autocomplete="off">
+      <button class="btn primary">Chercher</button>
     </form>
+    <div class="results" id="lib-results" hidden></div>
     <div class="lib-cols">
       <div>
         <div class="h2">Mes morceaux</div>
-        ${cards || `<div class="empty">Aucun morceau pour l’instant.<br>Colle le lien d’une vidéo que tu veux apprendre : tu joueras les accords en l’écoutant, et l’appli les notera pour toi.</div>`}
+        ${cards || `<div class="empty">Aucun morceau pour l’instant.<br>Cherche une vidéo que tu veux apprendre : tu joueras les accords en l’écoutant, et l’appli les notera pour toi.</div>`}
         ${renderExamples()}
       </div>
       <div>${renderForms()}</div>
@@ -168,13 +169,7 @@ function showLibrary() {
   </div>`;
 
   renderMidiDot($('.midi-dot'));
-  $('#new-song').onsubmit = (e) => {
-    e.preventDefault();
-    const id = parseVideoId($('#yt-link').value);
-    if (!id) { toast('Ce lien YouTube n’est pas reconnu'); return; }
-    const song = store.addSong({ videoId: id });
-    location.hash = '#/morceau/' + song.id;
-  };
+  bindFinder($('#new-song'), $('#lib-results'), (v) => studyVideo(v.id, v.title));
   app.querySelectorAll('[data-example]').forEach((el) => {
     el.onclick = () => {
       const ex = EXAMPLES.find((x) => x.id === el.dataset.example);
@@ -238,7 +233,7 @@ function renderForms() {
     .slice(0, 8);
   const howto = `<div class="howto">
     <b>Comment ça marche</b><br>
-    1. Colle le lien d’une vidéo et lance-la.<br>
+    1. Cherche une vidéo ici et lance-la. Depuis l’appli YouTube, tu peux aussi faire « Partager → Piano Lab ».<br>
     2. Joue sur ton clavier l’accord que tu entends : l’appli le nomme et te dit son rôle.<br>
     3. Appuie sur la pédale choisie (ou sur « Ajouter ») : l’accord rejoint la grille, calé sur la vidéo.<br>
     4. Au fil des morceaux, les formes qui reviennent apparaissent ici.</div>`;
@@ -262,19 +257,90 @@ function leaveSong() {
 }
 
 /** Associer (ou changer) la vidéo d'un morceau. */
-const videoForm = (msg) => `<div class="video-msg"><div>${msg}</div>
-  <form class="attach" id="attach"><input placeholder="Colle le lien d’une version YouTube" autocomplete="off" inputmode="url">
-  <button class="btn primary">Associer</button></form></div>`;
+const videoForm = (msg, q = '') => `<div class="video-msg"><div>${msg}</div>
+  <form class="attach finder" id="attach"><input type="search" enterkeyhint="search" value="${esc(q)}" placeholder="Cherche une version, ou colle un lien" autocomplete="off">
+  <button class="btn primary">Chercher</button></form>
+  <div class="results compact" id="attach-results" hidden></div></div>`;
 
 function bindVideoForm(song) {
   const f = $('#attach');
   if (!f) return;
-  f.onsubmit = (e) => {
+  bindFinder(f, $('#attach-results'), (v) => {
+    song.videoId = v.id;
+    if (song.title === 'Nouveau morceau' && v.title) song.title = v.title;
+    store.touch(song); openSong(song.id);
+  });
+}
+
+// ───────────────────────────────────────────── trouver une vidéo
+
+/** Le morceau d'une vidéo : celui de la bibliothèque s'il existe déjà, sinon un nouveau. */
+function songForVideo(id, title) {
+  const had = store.songs().find((s) => s.videoId === id);
+  if (had) toast('Déjà dans tes morceaux : je l’ouvre');
+  return had || store.addSong({ videoId: id, title: title || null });
+}
+
+function studyVideo(id, title) {
+  location.hash = '#/morceau/' + songForVideo(id, title).id;
+}
+
+const ytSearchUrl = (q) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+
+/** Champ unique : un lien ouvre la vidéo, des mots lancent une recherche dans l'appli. */
+function bindFinder(form, box, onPick) {
+  const input = form.querySelector('input');
+  let last = null;
+  input.oninput = () => { if (!input.value.trim()) { box.hidden = true; box.innerHTML = ''; } };
+  form.onsubmit = async (e) => {
     e.preventDefault();
-    const id = parseVideoId(f.querySelector('input').value);
-    if (!id) { toast('Ce lien YouTube n’est pas reconnu'); return; }
-    song.videoId = id; store.touch(song); openSong(song.id);
+    const text = input.value.trim();
+    if (!text) return;
+    const id = parseVideoId(text);
+    if (id) { onPick({ id, title: null }); return; }
+    if (/^https?:\/\//i.test(text)) { toast('Ce lien YouTube n’est pas reconnu'); return; }
+    input.blur(); // referme le clavier de la tablette pour voir les résultats
+    box.hidden = false;
+    box.innerHTML = '<div class="results-msg">Recherche…</div>';
+    const ask = (last = text);
+    let items = null, why = '';
+    try {
+      const r = await fetch('/api/search?q=' + encodeURIComponent(text));
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) items = d.items || [];
+      else why = d.error === 'quota' ? 'Le quota de recherche du jour est atteint.' : 'La recherche intégrée n’est pas disponible.';
+    } catch { why = 'Pas de connexion.'; }
+    if (ask !== last) return; // une autre recherche a été lancée entre-temps
+    if (!items) {
+      box.innerHTML = `<div class="results-msg">${why}
+        <a class="btn small" href="${ytSearchUrl(text)}" target="_blank" rel="noopener">Chercher sur YouTube</a>
+        <span>Puis partage la vidéo vers Piano Lab, ou colle son lien ici.</span></div>`;
+      return;
+    }
+    if (!items.length) {
+      box.innerHTML = `<div class="results-msg">Aucune vidéo trouvée pour « ${esc(text)} ».</div>`;
+      return;
+    }
+    box.innerHTML = `<div class="results-head"><span>Touche une vidéo pour l’étudier</span>
+        <button type="button" class="btn small" data-close>Fermer</button></div>
+      <div class="results-grid">${items.map((v, i) => `<button type="button" class="result" data-i="${i}">
+        <img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy">
+        <b>${esc(v.title)}</b><span>${esc(v.channel)}</span></button>`).join('')}</div>`;
+    box.querySelector('[data-close]').onclick = () => { box.hidden = true; box.innerHTML = ''; };
+    box.querySelectorAll('[data-i]').forEach((el) => { el.onclick = () => onPick(items[+el.dataset.i]); });
   };
+}
+
+/** Vidéo partagée depuis l'appli YouTube (Partager → Piano Lab) : elle arrive dans l'adresse. */
+function takeShared() {
+  const p = new URLSearchParams(location.search);
+  const raw = [p.get('url'), p.get('text'), p.get('title')].filter(Boolean).join(' ');
+  if (!raw) return;
+  const id = parseVideoId(raw.match(/https?:\/\/\S+/)?.[0] || raw);
+  if (!id) { history.replaceState(null, '', '/'); toast('Ce partage ne contient pas de vidéo YouTube'); return; }
+  const t = p.get('title');
+  const song = songForVideo(id, t && !/https?:\/\//.test(t) ? t.trim() : null);
+  history.replaceState(null, '', '/#/morceau/' + song.id); // route() l'ouvre juste après
 }
 
 function openSong(id) {
@@ -331,7 +397,7 @@ function openSong(id) {
   $('#b-add').innerHTML = '+ Ajouter à la grille' + (store.settings().pedal ? `<small>&nbsp;ou ${PEDALS.find((p) => p[0] === store.settings().pedal)[1].toLowerCase()}</small>` : '');
 
   if (!song.videoId) {
-    $('.video-fit').innerHTML = videoForm('Pas encore de vidéo pour ce morceau.<br><span>Associe une version que tu aimes. En attendant, écoute la grille et jazzifie-la en bas.</span>');
+    $('.video-fit').innerHTML = videoForm('Pas encore de vidéo pour ce morceau.<br><span>Associe une version que tu aimes. En attendant, écoute la grille et jazzifie-la en bas.</span>', song.title === 'Nouveau morceau' ? '' : song.title + ' piano');
     bindVideoForm(song);
   } else state.player = new Player($('#yt'), song.videoId, {
     onTitle: (t) => { if (song.title === 'Nouveau morceau') { song.title = t; store.touch(song); $('#b-title').textContent = t; } },
@@ -724,4 +790,5 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') { midi.releaseAll(); }
 });
 midi.start();
+takeShared();
 route();

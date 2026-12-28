@@ -49,13 +49,20 @@ git push
 
 ## Sécurité
 
-- Le site n'a plus aucun relais serveur (`api/`) : rien à abuser, aucune clé à protéger.
+- Un seul relais serveur : `api/search.js` (recherche YouTube). La clé `YOUTUBE_API_KEY` reste sur Vercel,
+  le relais n'accepte que les appels venant du site lui-même, limite la requête à 100 caractères
+  et met chaque recherche en cache 24 h. L'API YouTube Data est gratuite : 10 000 unités par jour,
+  une recherche en coûte 100, soit environ 100 recherches nouvelles par jour ; au-delà, elle s'arrête
+  jusqu'au lendemain sans rien facturer, et l'appli propose « Chercher sur YouTube ».
+- Sans la clé (ou quota atteint), tout le reste fonctionne : lien collé ou partage depuis YouTube.
 - Les règles de `vercel.json` n'autorisent que le site lui-même, YouTube et les polices Google.
   Si on ajoute un service externe un jour, il faudra l'y ajouter.
 
 ## Sur la tablette
 
-- Ouvrir l'adresse dans **Chrome**, menu ⋮ → « Ajouter à l'écran d'accueil » : l'appli s'ouvre alors en plein écran.
+- Ouvrir l'adresse dans **Chrome**, menu ⋮ → « Installer l'application » (ou « Ajouter à l'écran d'accueil ») : l'appli s'ouvre alors en plein écran.
+- Une fois installée, Piano Lab apparaît dans le menu **Partager** de l'appli YouTube (`share_target` du manifeste) :
+  la vidéo partagée ouvre directement sa fiche, ou la reprend si elle y est déjà.
 - Clavier MIDI : le brancher en USB (adaptateur USB-C/OTG), puis accepter la demande d'accès MIDI.
 - Les morceaux sont gardés dans le navigateur de la tablette : penser à « Sauvegarder » de temps en temps
   (un fichier qu'on peut « Restaurer » sur un autre appareil).
