@@ -28,7 +28,7 @@ ses touches (main gauche en bleu, main droite en cuivre). Le jouer juste affiche
 | `js/audio.js` | le petit son pour écouter un accord |
 | `tests/` | les vérifications de la théorie et des paliers |
 | `vercel.json` | les règles de sécurité servies avec chaque page (ce qui peut se charger) |
-| `sw.js` | retire la copie hors ligne laissée par l'ancienne version |
+| `sw.js` | rend l'appli installable (plein écran, Partager → Piano Lab) ; ne met rien en cache et efface les copies hors ligne de l'ancienne version |
 
 ## Tester sur le PC
 

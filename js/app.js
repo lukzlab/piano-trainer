@@ -918,3 +918,5 @@ window.addEventListener('keydown', (e) => {
 midi.start();
 takeShared();
 route();
+// rend l'appli installable (voir sw.js)
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
