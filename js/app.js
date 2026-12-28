@@ -315,6 +315,10 @@ function bindVideoForm(song) {
   const f = $('#attach');
   if (!f) return;
   bindFinder(f, $('#attach-results'), (v) => {
+    if (v.id === song.videoId) { toast('C’est déjà la vidéo de ce morceau'); return; }
+    const timed = allChords(song).some((c) => c.t != null);
+    if (song.videoId && timed && !confirm('Changer de vidéo ?\n\nTa grille est gardée, mais les repères de temps des accords (le saut vers la vidéo) correspondaient à l’ancienne version : ils seront effacés.')) return;
+    if (song.videoId) allChords(song).forEach((c) => { c.t = null; });
     song.videoId = v.id;
     if (song.title === 'Nouveau morceau' && v.title) song.title = v.title;
     store.touch(song); openSong(song.id);
@@ -404,12 +408,12 @@ function openSong(id) {
     <div class="topbar">
       <button class="btn ghost icon-btn" id="b-back" aria-label="Retour aux morceaux">←</button>
       <button class="title" id="b-title" title="Renommer">${esc(song.title)}</button>
-      ${nv ? '<button class="btn small" id="b-video">Associer une vidéo</button>' : ''}
+      <button class="btn small" id="b-video">${nv ? 'Associer une vidéo' : 'Changer de vidéo'}</button>
       <button class="btn key-btn" id="b-key"></button>
       <span class="midi-dot"></span>
     </div>
     <div class="video-col">
-      <div class="video-box">${nv ? '<div class="wheel-box big" id="wheel"></div><div class="attach-panel" id="attach-panel" hidden></div>' : '<div class="video-fit"><div id="yt"></div></div>'}</div>
+      <div class="video-box">${nv ? '<div class="wheel-box big" id="wheel"></div>' : '<div class="video-fit"><div id="yt"></div></div>'}<div class="attach-panel" id="attach-panel" hidden></div></div>
       <div class="transport">
         <button class="btn icon-btn" data-t="back">⟲<small style="font-size:11px">5</small></button>
         <button class="btn icon-btn play" data-t="play">▶</button>
@@ -426,10 +430,11 @@ function openSong(id) {
       </div>
     </div>
     <div class="live-col">
+      ${nv ? '' : '<div class="wheel-box" id="wheel"></div>'}
       <div class="live" id="live"></div>
       ${nv ? `<div class="side-help">${song.free
         ? '<b>Exploration libre.</b> Joue un accord : la carte le nomme, la boussole le place. Ajoute-le avec la pédale ou « + Ajouter ».<br><br>Passe la carte sur <b>Gamme</b> et improvise : la boussole se cale sur la gamme que tu joues.'
-        : '<b>Grille d’exemple.</b> « ▶ Écouter » la joue, « 🎯 S’exercer » te fait jouer chaque accord dans l’ordre.<br><br>Les paliers <b>7e → Triton</b> la jazzifient pas à pas. Associe une vidéo en haut quand tu veux.'}</div>` : '<div class="wheel-box" id="wheel"></div>'}
+        : '<b>Grille d’exemple.</b> « ▶ Écouter » la joue, « 🎯 S’exercer » te fait jouer chaque accord dans l’ordre.<br><br>Les paliers <b>7e → Triton</b> la jazzifient pas à pas. Associe une vidéo en haut quand tu veux.'}</div>` : ''}
     </div>
     <div class="grid-area">
       <div class="grid-bar" id="grid-bar"></div>
@@ -445,17 +450,19 @@ function openSong(id) {
     if (t && t.trim()) { song.title = t.trim(); store.touch(song); $('#b-title').textContent = song.title; }
   };
   $('#b-key').onclick = openKeyMenu;
-  if (nv) {
-    $('#b-video').onclick = () => {
-      const p = $('#attach-panel');
-      p.hidden = !p.hidden;
-      if (p.hidden) { p.innerHTML = ''; return; }
-      p.innerHTML = videoForm('<b>Associer une vidéo</b><br><span>Cherche une version que tu aimes, ou colle son lien.</span>', song.free ? '' : song.title + ' piano')
+  $('#b-video').onclick = () => {
+    const p = $('#attach-panel');
+    p.hidden = !p.hidden;
+    if (p.hidden) { p.innerHTML = ''; return; }
+    if (state.player && state.player.playing()) state.player.toggle();
+    const q = song.free && nv ? '' : nv ? song.title + ' piano' : song.title;
+    p.innerHTML = videoForm(nv ? '<b>Associer une vidéo</b><br><span>Cherche une version que tu aimes, ou colle son lien.</span>'
+      : '<b>Changer de vidéo</b><br><span>Cherche une autre version du morceau, ou colle son lien. Ta grille est gardée.</span>', q)
         + '<button class="btn small ghost panel-close" aria-label="Fermer">✕</button>';
-      p.querySelector('.panel-close').onclick = () => { p.hidden = true; p.innerHTML = ''; };
-      bindVideoForm(song);
-    };
-  } else state.player = new Player($('#yt'), song.videoId, {
+    p.querySelector('.panel-close').onclick = () => { p.hidden = true; p.innerHTML = ''; };
+    bindVideoForm(song);
+  };
+  if (!nv) state.player = new Player($('#yt'), song.videoId, {
     onTitle: (t) => { if (song.title === 'Nouveau morceau') { song.title = t; store.touch(song); $('#b-title').textContent = t; } },
     onState: renderTransport,
     onError: (code) => {
@@ -485,6 +492,9 @@ function renderAll() {
 }
 
 function fitVideo() {
+  // la boussole est carrée : sa largeur suit la hauteur disponible
+  const wb = $('.live-col > .wheel-box');
+  if (wb) wb.style.width = Math.min(wb.parentElement.clientHeight - 12, 520) + 'px';
   const box = $('.video-box'), fit = $('.video-fit');
   if (!box || !fit) return;
   const w = Math.min(box.clientWidth, (box.clientHeight * 16) / 9);

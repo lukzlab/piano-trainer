@@ -300,3 +300,18 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .live-side .scale-actions { flex-direction: column; margin-top: 0; gap: 6px; }
 .live-side .scale-actions[hidden] { display: none; }
 @media (max-height: 720px) { .live-name.scale-name { font-size: 20px; } .scale-notes { margin-top: 4px; } }
+
+/* Avec vidéo : boussole sur toute la hauteur, carte étroite à sa droite */
+.song:not(.novideo) { grid-template-columns: minmax(0, 1fr) auto; }
+.song:not(.novideo) .live-col { flex-direction: row; align-items: stretch; padding: 8px 10px 8px 4px; gap: 10px; }
+.song:not(.novideo) .live-col > .wheel-box { flex: none; margin: 0; }
+.song:not(.novideo) .live { display: flex; flex-direction: column; width: 210px; gap: 8px; padding: 10px 12px; }
+.song:not(.novideo) .live-side { display: contents; }
+.song:not(.novideo) .live-mode { order: -1; align-self: flex-start; }
+.song:not(.novideo) .live-body { flex: 1; min-height: 0; overflow: hidden; }
+.song:not(.novideo) .add-btn { width: 100%; }
+.song:not(.novideo) .live-side .scale-actions { flex-direction: row; }
+.song:not(.novideo) .live-name { font-size: 32px; overflow-wrap: anywhere; }
+.song:not(.novideo) .live-name.placeholder { font-size: 14px; }
+.song:not(.novideo) .live-name.scale-name { font-size: 20px; }
+@media (max-height: 720px) { .song:not(.novideo) .live { width: 190px; } .song:not(.novideo) .live-name { font-size: 26px; } }
