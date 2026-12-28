@@ -321,3 +321,59 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .song { height: 100dvh; box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom, 0px); }
 .live-sub.rootless { color: var(--f-d); margin-top: 4px; } .live-sub.rootless b { font-weight: 600; }
 .live-sub.decide { color: var(--text2); margin-top: 4px; } .live-sub.decide b { color: var(--accent); }
+
+/* Séance du jour : carte de la bibliothèque */
+.session-card { background: var(--panel); border: 1px solid rgba(208, 140, 62, 0.35); border-radius: 16px; padding: 16px 18px; margin-bottom: 18px; }
+.session-card .h2 { margin-bottom: 6px; }
+.session-title { font-size: 18px; font-weight: 600; }
+.session-sub { color: var(--text3); font-size: 12.5px; margin-top: 4px; line-height: 1.5; }
+.session-sub b { color: var(--text2); font-weight: 600; }
+.session-days { display: flex; gap: 5px; margin-top: 12px; }
+.session-days i { width: 14px; height: 14px; border-radius: 4px; background: var(--panel3); }
+.session-days i.some { background: rgba(208, 140, 62, 0.35); }
+.session-days i.full { background: var(--accent); }
+.session-streak { color: var(--text2); font-size: 13px; margin-top: 6px; }
+.session-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; align-items: center; }
+.session-actions .btn.primary { min-height: 44px; padding: 0 20px; }
+
+/* Séance du jour : écran des défis */
+.drill { height: 100dvh; box-sizing: border-box; padding-bottom: env(safe-area-inset-bottom, 0px); display: grid;
+  grid-template-rows: 52px minmax(0, 1fr) clamp(96px, 20vh, 170px); grid-template-areas: 'top' 'main' 'keys'; }
+.drill .topbar { grid-area: top; }
+.drill-head { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 12px; white-space: nowrap; overflow: hidden; }
+.drill-head b { font-size: 16px; }
+.drill-head span { color: var(--text3); font-size: 13px; }
+.drill-dots { display: flex; gap: 6px; }
+.drill-dots i { width: 22px; height: 6px; border-radius: 3px; background: var(--panel3); }
+.drill-dots i.cur { background: rgba(208, 140, 62, 0.5); }
+.drill-dots i.done { background: var(--accent); }
+.drill-main { grid-area: main; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 12px; min-height: 0; }
+.drill-card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 18px 22px; display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; }
+.drill-wheel { display: flex; align-items: center; justify-content: center; min-height: 0; min-width: 200px; max-width: 46vw; height: 100%; aspect-ratio: 1; }
+.drill-wheel .wheel-box { flex: none; margin: 0; }
+.d-intro { color: var(--text3); font-size: 13px; }
+.d-key { color: var(--accent); font-size: 14px; font-weight: 600; }
+.d-big { font-size: 40px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.1; }
+.d-arrow { color: var(--text3); font-weight: 500; }
+.d-roman { font-family: var(--mono); font-size: 26px; color: var(--accent); margin-left: 8px; }
+.d-sub { color: var(--text2); font-size: 14px; line-height: 1.55; }
+.d-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.d-chip { display: flex; flex-direction: column; align-items: center; min-width: 64px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg); }
+.d-chip b { font-size: 18px; }
+.d-chip i { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--text3); }
+.d-chip.cur { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.d-chip.ok { background: var(--accent-soft); border-color: rgba(208, 140, 62, 0.4); }
+.d-msg { min-height: 22px; color: var(--text2); font-size: 15px; line-height: 1.5; }
+.d-msg.ok { color: var(--text); }
+.d-msg b { color: var(--accent); }
+.d-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+.d-actions .btn { min-height: 46px; padding: 0 18px; font-size: 15px; }
+.d-foot { color: var(--text3); font-size: 12px; }
+.d-results { display: flex; flex-direction: column; gap: 8px; }
+.d-res { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+.d-res span { color: var(--text2); font-size: 14px; }
+@media (max-height: 720px) {
+  .drill { grid-template-rows: 46px minmax(0, 1fr) clamp(84px, 18vh, 120px); }
+  .d-big { font-size: 32px; }
+  .drill-card { padding: 12px 16px; gap: 8px; }
+}

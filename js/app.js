@@ -8,6 +8,7 @@ import { renderWheel } from './wheel.js';
 import { playChord, playSequence } from './audio.js';
 import * as J from './jazz.js';
 import { EXAMPLES } from './examples.js';
+import * as D from './drills.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const app = $('#app');
@@ -99,12 +100,17 @@ midi.on('notes', (notes, kind) => {
     // Une note relâchée en gardant les autres (jeu lié) : si la main reste posée, c'est le nouvel accord.
     settleTimer = setTimeout(() => {
       const ch = T.identifyChord(midi.heldNotes());
-      if (ch && midi.heldNotes().length >= 3) { state.plays++; setLive(ch); checkTarget(); }
+      if (ch && midi.heldNotes().length >= 3) { state.plays++; setLive(ch); checkTarget(); if (state.view === 'drill') drillNotes('settle'); }
     }, 250);
   }
   if (state.view === 'song') renderKeys();
+  if (state.view === 'drill') drillNotes(kind);
 });
-midi.on('pedal', (cc) => { if (state.view === 'song' && pedalOpt()[1].includes(cc)) addLive(); });
+midi.on('pedal', (cc) => {
+  if (!pedalOpt()[1].includes(cc)) return;
+  if (state.view === 'song') addLive();
+  if (state.view === 'drill') drillPedal();
+});
 midi.on('status', () => { const el = $('.midi-dot'); if (el) renderMidiDot(el); });
 
 function setLive(ch) {
@@ -165,6 +171,7 @@ function renderMidiDot(el) {
 
 function showLibrary() {
   leaveSong();
+  state.drill = null;
   state.view = 'library';
   const list = store.songs();
   const cards = list.map((s) => {
@@ -208,7 +215,7 @@ function showLibrary() {
         ${cards || `<div class="empty">Aucun morceau pour l’instant.<br>Cherche une vidéo que tu veux apprendre : tu joueras les accords en l’écoutant, et l’appli les notera pour toi.</div>`}
         ${renderExamples()}
       </div>
-      <div>${renderForms()}</div>
+      <div>${renderSessionCard()}${renderForms()}</div>
     </div>
   </div>`;
 
@@ -242,6 +249,8 @@ function showLibrary() {
     store.save(); showLibrary();
   };
   $('#b-export').onclick = () => store.exportFile();
+  $('#b-session').onclick = () => startDrills(D.DRILLS.map((d) => d.id), false);
+  app.querySelectorAll('[data-drill]').forEach((b) => { b.onclick = () => startDrills([b.dataset.drill], true); });
   $('#b-import').onchange = async (e) => {
     try { const n = await store.importFile(e.target.files[0]); toast(n + ' morceau(x) restauré(s)'); showLibrary(); }
     catch (err) { toast(err.message); }
@@ -502,7 +511,7 @@ function fitVideo() {
   fit.style.width = w + 'px';
   fit.style.height = (w * 9) / 16 + 'px';
 }
-window.addEventListener('resize', () => { fitVideo(); if (state.view === 'song') renderKeys(); });
+window.addEventListener('resize', () => { fitVideo(); if (state.view === 'song') renderKeys(); if (state.view === 'drill') { renderKeys(); drillWheel(); } });
 
 function transport(cmd) {
   const p = state.player;
@@ -893,7 +902,7 @@ function renderKeys() {
   const held = new Set(state.held);
   const hint = new Set(state.hint || []);
   const bassHint = state.hint && state.hint[0];
-  const sg = state.scaleMode && scaleGuess();
+  const sg = state.scaleMode && state.view === 'song' && scaleGuess();
   const scale = new Set(sg ? sg.best.pcs : []);
   const tonic = sg ? sg.best.key.tonic : -1;
   const cls = (n) => (held.has(n) ? 'on' : hint.has(n) ? 'hint' + (n === bassHint ? ' lh' : '')
@@ -921,9 +930,301 @@ function renderKeys() {
   };
 }
 
+// ───────────────────────────────────────────── séance du jour
+
+function renderSessionCard() {
+  const h = store.history();
+  const n = D.streak(h);
+  const done = h.some((x) => x.day === D.dayOf() && x.full);
+  return `<div class="session-card">
+    <div class="h2">Séance du jour</div>
+    <div class="session-title">${done ? 'Faite aujourd’hui ✓' : '3 défis · une dizaine de minutes'}</div>
+    <div class="session-sub">${D.DRILLS.map((d) => `<b>${esc(d.skill)}</b> ${esc(d.title.toLowerCase())}`).join(' · ')}</div>
+    <div class="session-days" aria-label="14 derniers jours">${D.lastDays(h).map((d) => `<i class="${d.state}" title="${d.day}"></i>`).join('')}</div>
+    <div class="session-streak">${n ? `${n} jour${n > 1 ? 's' : ''} d’affilée` : 'Ta série commence aujourd’hui'}</div>
+    <div class="session-actions"><button class="btn primary" id="b-session">${done ? 'Refaire une séance' : 'Commencer'}</button>
+      ${D.DRILLS.map((d) => `<button class="btn small" data-drill="${d.id}" title="${esc(d.intro)}">${esc(d.title)}</button>`).join('')}</div>
+  </div>`;
+}
+
+function startDrills(ids, solo) {
+  state.drill = { ids, solo, i: -1, results: {} };
+  if (location.hash === '#/seance') openDrills(); else location.hash = '#/seance';
+}
+
+function openDrills() {
+  const keep = state.drill;
+  leaveSong();
+  state.drill = keep || { ids: D.DRILLS.map((d) => d.id), solo: false, i: -1, results: {} };
+  state.view = 'drill';
+  state.scaleMode = false;
+  state.live = null;
+  app.innerHTML = `<div class="drill">
+    <div class="topbar">
+      <button class="btn ghost icon-btn" id="d-back" aria-label="Retour à la bibliothèque">←</button>
+      <div class="drill-head"><b id="d-title"></b><span id="d-step"></span></div>
+      <div class="drill-dots" id="d-dots"></div>
+      <span class="midi-dot"></span>
+    </div>
+    <div class="drill-main">
+      <div class="drill-card" id="d-card"></div>
+      <div class="drill-wheel"><div class="wheel-box" id="wheel"></div></div>
+    </div>
+    <div class="keys" id="keys"></div>
+  </div>`;
+  renderMidiDot($('.midi-dot'));
+  $('#d-back').onclick = () => { location.hash = '#/'; };
+  nextDrill();
+}
+
+/** Allume des touches sur le clavier, avec le nom des notes de l'accord. */
+function showKeys(midis, ch, key) {
+  state.hint = midis || [];
+  state.hintNames = ch ? T.toneNames(ch, key, fr()) : null;
+}
+
+function drillSettings() {
+  const st = store.settings();
+  st.drills ||= { tour: 0, steps: {} };
+  return st.drills;
+}
+
+function nextDrill() {
+  const d = state.drill;
+  d.i++;
+  if (d.i >= d.ids.length) { finishDrills(); return; }
+  d.def = D.drillById(d.ids[d.i]);
+  d.round = -1; d.ok = 0; d.first = 0; d.last = null; d.ctx = null;
+  if (d.def.id === 'mystere') d.ctx = D.mysteryKey();
+  if (d.def.id === 'tour') {
+    const st = drillSettings();
+    const prog = D.pickProgression(store.songs(), st.tour);
+    d.ctx = { prog, step: st.steps[prog.id] || 0, from: prog.from ?? 0 };
+  }
+  nextRound();
+}
+
+function nextRound() {
+  const d = state.drill;
+  if (state.stop) state.stop();
+  d.round++;
+  if (d.round >= d.def.rounds) {
+    d.results[d.def.id] = { ok: d.ok, of: d.def.rounds, first: d.first };
+    if (d.def.id === 'tour') {
+      const st = drillSettings();
+      st.steps[d.ctx.prog.id] = d.ctx.step + d.def.rounds;
+      st.tour++;
+      store.save();
+    }
+    nextDrill();
+    return;
+  }
+  Object.assign(d, { done: false, tries: 0, hint: 0, step: 0, msg: '' });
+  state.armedAt = state.plays;
+  const id = d.def.id;
+  if (id === 'tension') { d.data = D.tensionRound(); showKeys(d.data.domMidis, d.data.dom, d.data.key); }
+  if (id === 'tour') { d.data = D.transpose(d.ctx.prog, D.tourTonic(d.ctx.from, d.ctx.step + d.round + 1)); showKeys(null); }
+  if (id === 'mystere') { d.data = D.mysteryRound(d.ctx.key, Math.random, d.last); d.last = d.data; showKeys(null); }
+  renderDrill();
+  if (id !== 'tour') drillSound();
+}
+
+function drillSound() {
+  const d = state.drill;
+  if (!d || !d.data) return;
+  if (state.stop) state.stop();
+  const id = d.def.id;
+  if (id === 'tension') playChord(d.data.domMidis, 2.2);
+  if (id === 'tour') state.stop = playSequence(d.data.midis.map((m) => ({ midis: m, dur: 1.1 })), null, () => { state.stop = null; });
+  if (id === 'mystere') {
+    const steps = d.round === 0 ? d.ctx.cadence.map((m) => ({ midis: m, dur: 0.85 })) : [{ midis: d.ctx.cadence[0], dur: 1 }];
+    steps.push({ midis: [], dur: 0.45 }, { midis: d.data.midis, dur: 1.6 });
+    state.stop = playSequence(steps, null, () => { state.stop = null; });
+  }
+}
+
+/** Notes jouées pendant un défi. */
+function drillNotes(kind) {
+  const d = state.drill;
+  renderKeys(); drillWheel();
+  if (!d || !d.data || d.done || d.summary) return;
+  const held = state.held;
+  const id = d.def.id;
+  clearTimeout(d.wrongT);
+  if (id === 'tour') {
+    const target = d.data.chords[d.step];
+    if (state.plays > state.armedAt && J.matches(held, target)) {
+      d.step++;
+      state.armedAt = state.plays;
+      d.msg = '';
+      if (d.step >= d.data.chords.length) { drillSuccess(); return; }
+      if (d.hint) showKeys(d.data.midis[d.step], d.data.chords[d.step], d.data.key);
+      renderDrill();
+      return;
+    }
+  } else {
+    const res = id === 'tension' ? D.checkTension(held, d.data) : { ok: D.checkMystery(held, d.data) };
+    if (res.ok) { drillSuccess(res); return; }
+    if (id === 'tension' && J.matches(held, d.data.dom)) return; // il rejoue la dominante pour l'entendre
+  }
+  // Un accord complet mais pas le bon : on le nomme, une fois la main posée.
+  if (kind !== 'off' && new Set(held.map(T.pc)).size >= 3) {
+    d.wrongT = setTimeout(() => {
+      const ch = T.identifyChord(midi.heldNotes());
+      if (!ch || d.done || state.view !== 'drill') return;
+      d.tries++;
+      d.msg = 'Tu joues <b>' + esc(T.chordName(T.nameInKey(ch, d.data.key), d.data.key, fr())) + '</b> : pas celui-là.';
+      renderDrill();
+    }, 450);
+  }
+}
+
+function drillSuccess(res = {}) {
+  const d = state.drill;
+  d.done = true;
+  d.ok++;
+  if (d.tries === 0 && !d.hint) d.first++;
+  const k = d.data.key;
+  const nm = (ch) => '<b>' + esc(T.chordName(ch, k, fr())) + '</b>';
+  if (d.def.id === 'tension') {
+    d.msg = res.smooth
+      ? '✓ ' + nm(d.data.target) + ', et en douceur : chaque doigt n’a bougé que d’un cran.'
+      : '✓ C’est bien ' + nm(d.data.target) + '. Pour l’enchaîner, garde la main sur place : chaque note de la dominante glisse d’un demi-ton ou d’un ton.';
+  }
+  if (d.def.id === 'tour') d.msg = '✓ Suite jouée en ' + esc(T.keyName(k, fr())) + '.';
+  if (d.def.id === 'mystere') d.msg = '✓ C’était ' + nm(d.data.target) + ', le <b>' + esc(d.data.roman) + '</b> de ' + esc(T.keyName(k, fr())) + '.';
+  renderDrill();
+}
+
+function drillHint() {
+  const d = state.drill;
+  const k = d.data.key;
+  d.hint++;
+  if (d.def.id === 'tension') {
+    const v = J.voice(d.data.target, d.data.domMidis.slice(1));
+    showKeys(v, d.data.target, k);
+    d.msg = 'Vise <b>' + esc(T.chordName(d.data.target, k, fr())) + '</b> : la tonique, là où la dominante veut se poser.';
+  }
+  if (d.def.id === 'tour') showKeys(d.data.midis[d.step], d.data.chords[d.step], k);
+  if (d.def.id === 'mystere') {
+    if (d.hint === 1) { showKeys([d.data.midis[0]], d.data.target, k); d.msg = 'La basse de l’accord est allumée.'; }
+    else { showKeys(d.data.midis, d.data.target, k); d.msg = 'Toutes ses notes sont allumées : joue-le pour l’entendre.'; }
+  }
+  renderDrill(); renderKeys();
+}
+
+function drillSkip() {
+  const d = state.drill;
+  const k = d.data.key;
+  d.done = true;
+  const target = d.def.id === 'tour' ? null : d.data.target;
+  if (d.def.id === 'tension') {
+    const v = J.voice(target, d.data.domMidis.slice(1));
+    showKeys(v, target, k); playChord(v, 2);
+    d.msg = 'La réponse : <b>' + esc(T.chordName(target, k, fr())) + '</b>. Écoute comme la tension retombe.';
+  } else if (d.def.id === 'mystere') {
+    showKeys(d.data.midis, target, k); playChord(d.data.midis, 2);
+    d.msg = 'C’était <b>' + esc(T.chordName(target, k, fr())) + '</b>, le <b>' + esc(d.data.roman) + '</b>.';
+  } else {
+    d.msg = 'Passé. Écoute la suite, puis passe à la suivante.';
+  }
+  renderDrill(); renderKeys();
+}
+
+function drillPedal() {
+  const d = state.drill;
+  if (!d || d.summary) return;
+  if (d.done) nextRound(); else drillSound();
+}
+
+function renderDrill() {
+  const d = state.drill;
+  if (!d || state.view !== 'drill' || d.summary) return;
+  const def = d.def;
+  const k = d.data.key;
+  const nm = (ch) => esc(T.chordName(ch, k, fr()));
+  $('#d-title').textContent = def.title;
+  $('#d-step').textContent = (d.solo ? '' : `Défi ${d.i + 1}/${d.ids.length} · `) + `${def.skill} · ${d.round + 1}/${def.rounds}`;
+  $('#d-dots').innerHTML = d.ids.map((id, i) => `<i class="${i < d.i ? 'done' : i === d.i ? 'cur' : ''}"></i>`).join('');
+
+  let body = '';
+  if (def.id === 'tension') {
+    const a = T.analyze(d.data.dom, k);
+    body = `<div class="d-key">${esc(T.keyName(k, fr()))}</div>
+      <div class="d-big">${nm(d.data.dom)} <span class="d-arrow">→ ${d.done ? nm(d.data.target) : '?'}</span></div>
+      <div class="d-sub">${esc(d.data.form)}${a && a.rootless ? ' : ' + esc(T.chordName(a.rootless, k, fr())) + ' sans ' + esc(T.spell(a.rootless.root, k, fr())) : ''}. Ses touches sont allumées.</div>`;
+  }
+  if (def.id === 'tour') {
+    body = `<div class="d-key">${esc(d.ctx.prog.title)}</div>
+      <div class="d-big">en ${esc(T.keyName(k, fr()))}</div>
+      <div class="d-chips">${d.data.chords.map((c, i) => `<span class="d-chip ${i < d.step || d.done ? 'ok' : i === d.step ? 'cur' : ''}"><b>${nm(c)}</b><i>${esc(T.analyze(c, k).roman)}</i></span>`).join('')}</div>
+      <div class="d-sub">Joue les accords dans l’ordre. Tour ${d.round + 1} : une case plus loin sur la boussole.</div>`;
+  }
+  if (def.id === 'mystere') {
+    body = `<div class="d-key">${esc(T.keyName(k, fr()))}</div>
+      <div class="d-big">${d.done ? nm(d.data.target) + ` <span class="d-roman">${esc(d.data.roman)}</span>` : '?'}</div>
+      <div class="d-sub">${d.round === 0 ? 'La cadence pose la tonalité, puis l’accord mystère sonne. ' : 'La tonique, puis l’accord mystère. '}Retrouve-le au clavier.</div>`;
+  }
+  const last = d.round + 1 >= def.rounds;
+  const actions = d.done
+    ? `<button class="btn primary" data-da="next">${last ? (d.i + 1 >= d.ids.length ? 'Voir le bilan' : 'Défi suivant') : 'Suivant'} →</button>
+       ${def.id === 'tour' ? '<button class="btn" data-da="hear">▶ Réécouter</button>' : ''}`
+    : `<button class="btn" data-da="hear">▶ ${def.id === 'tour' ? 'Écouter la suite' : 'Réécouter'}</button>
+       <button class="btn" data-da="hint">💡 Indice</button>
+       <button class="btn ghost" data-da="skip">Passer</button>`;
+  $('#d-card').innerHTML = `${d.round === 0 ? `<div class="d-intro">${esc(def.intro)}</div>` : ''}${body}
+    <div class="d-msg ${d.done ? 'ok' : ''}">${d.msg || ''}</div>
+    <div class="d-actions">${actions}</div>
+    <div class="d-foot">Pédale : ${d.done ? 'suivant' : 'réécouter'}</div>`;
+  $('#d-card').querySelectorAll('[data-da]').forEach((b) => {
+    b.onclick = () => ({ next: nextRound, hear: drillSound, hint: drillHint, skip: drillSkip })[b.dataset.da]();
+  });
+  renderKeys();
+  drillWheel();
+}
+
+function drillWheel() {
+  const d = state.drill;
+  const el = $('#wheel');
+  if (!el || !d || !d.data) return;
+  const box = $('.drill-wheel');
+  el.style.width = el.style.height = Math.max(160, Math.min(box.clientHeight, box.clientWidth, 520)) + 'px';
+  const k = d.data.key;
+  const la = state.live && T.analyze(state.live, k);
+  const path = d.def.id === 'tour' ? d.data.chords.slice(0, d.done ? undefined : d.step) : [];
+  el.innerHTML = renderWheel({ key: k, live: la && la.rootless ? la.rootless : state.live, path, fr: fr() });
+}
+
+function finishDrills() {
+  const d = state.drill;
+  d.summary = true;
+  if (state.stop) state.stop();
+  const full = !d.solo && D.DRILLS.every((x) => d.results[x.id]);
+  store.logDrills(D.dayOf(), d.results, full);
+  showKeys(null);
+  const n = D.streak(store.history());
+  $('#d-title').textContent = full ? 'Séance terminée' : 'Défi terminé';
+  $('#d-step').textContent = '';
+  $('#d-dots').innerHTML = d.ids.map(() => '<i class="done"></i>').join('');
+  $('#d-card').innerHTML = `<div class="d-big">${full ? 'Bravo, c’est fait pour aujourd’hui' : 'Bien joué'}</div>
+    <div class="d-results">${d.ids.map((id) => {
+      const r = d.results[id], def = D.drillById(id);
+      return `<div class="d-res"><b>${esc(def.title)}</b><span>${r.ok}/${r.of} réussis${r.first ? ` · ${r.first} du premier coup` : ''}</span></div>`;
+    }).join('')}</div>
+    <div class="d-sub">${n ? `${n} jour${n > 1 ? 's' : ''} d’affilée. ` : ''}La régularité compte plus que la durée : à demain !</div>
+    <div class="d-actions"><button class="btn primary" id="d-home">Retour aux morceaux</button>
+      <button class="btn" id="d-again">${full ? 'Refaire une séance' : 'Refaire ce défi'}</button></div>`;
+  $('#d-home').onclick = () => { location.hash = '#/'; };
+  $('#d-again').onclick = () => startDrills(d.ids, d.solo);
+  renderKeys();
+  const el = $('#wheel');
+  if (el) el.innerHTML = '';
+}
+
 // ───────────────────────────────────────────── démarrage
 
 function route() {
+  if (location.hash === '#/seance') { openDrills(); return; }
   const m = location.hash.match(/^#\/morceau\/([\w-]+)/);
   if (m && store.getSong(m[1])) openSong(m[1]);
   else showLibrary();

@@ -79,3 +79,16 @@ git push
   La boussole se cale sur la gamme trouvée, le clavier la montre par des pastilles.
 - **Partir de zéro** : morceau `free`, sans vidéo. Sans vidéo, la boussole prend la grande zone
   et « Associer une vidéo » ouvre la recherche en panneau.
+
+## Séance du jour (`js/drills.js`, écran `#/seance`)
+
+Trois défis, joués au clavier MIDI (ou à l'écran), validés comme « S'exercer » :
+- **Résous la tension** (5 tours) : une dominante (V7, V7 sans fondamentale, V7♭9 sans
+  fondamentale, V7 tierce à la basse) dans une tonalité au hasard ; jouer la tonique.
+  « En douceur » si chaque note (sauf la basse) est à un ton au plus d'une note de la dominante.
+- **Le tour des 12** (2 tours) : une suite de référence ou d'un de tes morceaux, une case plus
+  loin sur le cercle des quintes à chaque tour ; la position est gardée par suite (`settings.drills`).
+- **Degré mystère** (5 tours) : cadence pour poser la tonalité, puis un accord diatonique à rejouer.
+
+Pédale : réécouter, puis « suivant » une fois réussi. Indice = touches allumées (moins « du
+premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours, 14 derniers jours.

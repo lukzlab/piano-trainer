@@ -19,6 +19,17 @@ export const settings = () => data.settings;
 export const songs = () => data.songs;
 export const getSong = (id) => data.songs.find((s) => s.id === id);
 
+/** Séances et défis faits, jour par jour : [{day, full, drills: {id: {ok, of, first}}}]. */
+export const history = () => (data.history ||= []);
+export function logDrills(day, drills, full) {
+  const h = history();
+  let e = h.find((x) => x.day === day);
+  if (!e) { e = { day, full: false, drills: {} }; h.push(e); }
+  Object.assign(e.drills, drills);
+  e.full = e.full || full;
+  save();
+}
+
 export function addSong({ title, videoId = null, key = null, example = null, sections = null, free = false }) {
   const song = {
     id: Date.now().toString(36),
