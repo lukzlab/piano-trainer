@@ -74,3 +74,18 @@ test('enchaîner : C → F en gardant le Do, pas en sautant', () => {
   assert.ok(!smooth([53, 65, 69, 72], c)); // F A C plus haut : saut
   assert.ok(smooth(voice({ root: 5, quality: 'maj', bass: 5 }, [60, 64, 67]), c));
 });
+
+test('suites en degrés : V – vi – IV, puis la même ailleurs', async () => {
+  const { stepById, startStep, makeRound } = await import('../js/path.js');
+  const s = stepById('suites');
+  const ctx = startStep(s, 0);
+  const a = makeRound(s, ctx, seq(1.5 / 10, 0)); // 2e suite, Do
+  assert.deepEqual(a.romans, ['V', 'vi', 'IV']);
+  assert.deepEqual(a.chords.map((c) => chordName(c, a.key)), ['G', 'Am', 'F']);
+  const b = makeRound(s, ctx, seq(0.5), a);
+  assert.ok(b.second);
+  assert.deepEqual(b.romans, a.romans);
+  assert.notEqual(b.key.tonic, a.key.tonic);
+  const c = makeRound(s, ctx, Math.random, b);
+  assert.ok(!c.second);
+});

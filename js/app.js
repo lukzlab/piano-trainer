@@ -1127,7 +1127,7 @@ function drillSound() {
   const seq = (steps) => { state.stop = playSequence(steps, null, () => { state.stop = null; }); };
   if (isStep(d.def)) {
     if (k === 'ear') seq(d.data.sound);
-    else if (k === 'chain') seq(d.data.midis.map((m) => ({ midis: m, dur: 1.1 })));
+    else if (k === 'chain' || k === 'degseq') seq(d.data.midis.map((m) => ({ midis: m, dur: 1.1 })));
     else if (k === 'scale') seq(d.data.midis.map((n) => ({ midis: [n], dur: 0.35 })));
     else playChord(d.data.midis, 2);
     return;
@@ -1182,6 +1182,17 @@ function drillNotes(kind) {
         d.chainT = setTimeout(() => chainSettled(target), 160);
         return;
       }
+    } else if (def.kind === 'degseq') {
+      const target = d.data.chords[d.step];
+      if (armed && J.matches(held, target)) {
+        d.step++;
+        state.armedAt = state.plays;
+        d.msg = '';
+        if (d.step >= d.data.chords.length) { drillSuccess(); return; }
+        if (d.hint > 1) showKeys(d.data.midis[d.step], d.data.chords[d.step], d.data.key);
+        renderDrill();
+        return;
+      }
     } else if (armed && P.checkChord(held, d.data)) { drillSuccess(); return; }
     if (def.kind === 'ear') return; // il cherche au clavier : on ne commente pas
   } else if (id === 'tour') {
@@ -1208,8 +1219,12 @@ function drillNotes(kind) {
       d.tries++;
       const k = d.data.key;
       const c = T.nameInKey(ch, k);
-      d.msg = def.kind === 'degree'
-        ? `Tu joues ${nmIn(c, k)} : c’est le <b>${esc(T.analyze(c, k).roman)}</b> de ${esc(T.keyName(k, fr()))}, pas le ${esc(d.data.roman)}.`
+      const want = def.kind === 'degree' ? d.data.roman : def.kind === 'degseq' ? d.data.romans[d.step] : null;
+      const an = T.analyze(c, k);
+      d.msg = want
+        ? (an.kind === 'diatonique'
+          ? `Tu joues ${nmIn(c, k)} : c’est le <b>${esc(an.roman)}</b> de ${esc(T.keyName(k, fr()))}, pas le ${esc(want)}.`
+          : `Tu joues ${nmIn(c, k)} : cet accord n’est pas dans la gamme de ${esc(T.keyName(k, fr()))}. Le ${esc(want)} est fait de notes de la gamme.`)
         : `Tu joues ${nmIn(c, k)} : pas celui-là.`;
       renderDrill();
     }, 450);
@@ -1274,6 +1289,7 @@ function drillSuccess(res = {}) {
     if (def.kind === 'degree') d.msg = `✓ Le <b>${esc(d.data.roman)}</b> de ${esc(T.keyName(k, fr()))}, c’est ${nmIn(t, k)} (${notesIn(t, k)}).`;
     if (def.kind === 'scale') d.msg = `✓ ${esc(d.data.big)} : ${esc(d.data.names.join(' '))}.`;
     if (def.kind === 'chain') d.msg = `✓ ${esc(d.data.title)} en ${esc(T.keyName(k, fr()))}, sans sauter.`;
+    if (def.kind === 'degseq') d.msg = `✓ ${esc(d.data.romans.join(' – '))} en ${esc(T.keyName(k, fr()))} : ${d.data.chords.map((c) => nmIn(c, k)).join(' – ')}.${d.data.second ? '' : ' Même suite, autre tonalité ensuite.'}`;
     if (def.kind === 'ear') {
       const lab = d.data.choices.find((c) => c.id === d.data.answer).label;
       d.msg = `✓ ${esc(lab)} : ${nmIn(t, k)}.`;
@@ -1321,6 +1337,11 @@ function drillHint() {
       showKeys(d.data.midis[d.step], d.data.chords[d.step], k);
       d.msg = 'Une position qui ne saute pas est allumée.';
     }
+    if (def.kind === 'degseq') {
+      const c = d.data.chords[d.step];
+      if (d.hint === 1) d.msg = `La boussole montre les accords de ${esc(T.keyName(k, fr()))}. Le ${esc(d.data.romans[d.step])}, c’est ${nmIn(c, k)}.`;
+      else { showKeys(d.data.midis[d.step], c, k); d.msg = `Les notes de ${nmIn(c, k)} sont allumées.`; }
+    }
     if (def.kind === 'ear') {
       drillSound();
       d.msg = def.id === 'oreille'
@@ -1353,6 +1374,9 @@ function drillSkip() {
       showKeys(d.data.midis);
       drillSound();
       d.msg = `La gamme : ${esc(d.data.names.join(' '))}.`;
+    } else if (def.kind === 'degseq') {
+      drillSound();
+      d.msg = `La réponse : ${d.data.chords.map((c) => nmIn(c, k)).join(' – ')}.`;
     } else if (def.kind === 'chain') {
       drillSound();
       d.msg = 'Écoute la suite, puis passe à la suivante.';
@@ -1434,6 +1458,11 @@ function renderDrill() {
         <div class="d-big">${d.done ? nm(t) : '?'}</div>
         <div class="d-choices">${d.data.choices.map((c) => `<button class="btn choice ${d.done && c.id === d.data.answer ? 'right' : d.wrong.includes(c.id) ? 'wrong' : ''}" data-choice="${c.id}" ${d.done || d.wrong.includes(c.id) ? 'disabled' : ''}>${esc(c.label)}</button>`).join('')}</div>`;
     }
+    if (def.kind === 'degseq') {
+      body = `<div class="d-key">En ${kn}, joue dans l’ordre${d.data.second ? ' (même suite, nouvelle tonalité)' : ''}</div>
+        <div class="d-chips">${d.data.chords.map((c, i) => `<span class="d-chip deg ${i < d.step || d.done ? 'ok' : i === d.step ? 'cur' : ''}"><b>${esc(d.data.romans[i])}</b><i>${i < d.step || d.done ? nm(c) : '?'}</i></span>`).join('')}</div>
+        <div class="d-sub">Majuscule = accord majeur, minuscule = mineur. Le nom de chaque accord apparaît quand tu l’as joué.</div>`;
+    }
     if (def.kind === 'chain') {
       body = `<div class="d-key">En ${kn}, joue dans l’ordre</div><div class="d-big">${esc(d.data.title)}</div>
         <div class="d-chips">${d.data.chords.map((c, i) => `<span class="d-chip ${i < d.step || d.done ? 'ok' : i === d.step ? 'cur' : ''}"><b>${nm(c)}</b><i>${esc(T.analyze(c, k).roman)}</i></span>`).join('')}</div>`;
@@ -1492,9 +1521,9 @@ function drillWheel() {
   // Exercices d'oreille : la boussole ne doit pas donner la réponse avant qu'il l'ait trouvée.
   const ear = d.def.kind === 'ear' && !d.done;
   // Degrés : la zone de la tonalité (avec ses chiffres romains) n'apparaît qu'en indice.
-  const hideKey = (d.def.id === 'oreille' || d.def.kind === 'degree') && !d.done && !d.hint;
+  const hideKey = (d.def.id === 'oreille' || d.def.kind === 'degree' || d.def.kind === 'degseq') && !d.done && !d.hint;
   const la = state.live && T.analyze(state.live, k);
-  const chain = d.def.id === 'tour' || d.def.kind === 'chain';
+  const chain = d.def.id === 'tour' || d.def.kind === 'chain' || d.def.kind === 'degseq';
   const path = chain ? d.data.chords.slice(0, d.done ? undefined : d.step) : [];
   el.innerHTML = renderWheel({ key: hideKey ? null : k, live: ear ? null : la && la.rootless ? la.rootless : state.live, path, fr: fr() });
 }

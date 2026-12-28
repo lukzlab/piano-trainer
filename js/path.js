@@ -27,6 +27,13 @@ const FUNCS = {
   fonctions: [{ off: 0, q: 'maj', id: 'I', label: 'I · la maison' }, { off: 5, q: 'maj', id: 'IV', label: 'IV · le départ' }, { off: 7, q: 'maj', id: 'V', label: 'V · la tension' }],
   quatre: [{ off: 0, q: 'maj', id: 'I', label: 'I' }, { off: 5, q: 'maj', id: 'IV', label: 'IV' }, { off: 7, q: 'maj', id: 'V', label: 'V' }, { off: 9, q: 'm', id: 'vi', label: 'vi' }],
 };
+// Suites à jouer en degrés seulement (décalage depuis la tonique, qualité, chiffre romain).
+const DEG = Object.fromEntries(MAJOR_DEGREES.map((d) => [d.roman, d]));
+const DEGREE_SUITES = [
+  ['I', 'IV', 'V'], ['V', 'vi', 'IV'], ['I', 'V', 'vi', 'IV'], ['vi', 'IV', 'I', 'V'], ['ii', 'V', 'I'],
+  ['I', 'vi', 'IV', 'V'], ['IV', 'V', 'I'], ['I', 'iii', 'IV'], ['I', 'IV', 'vi', 'V'], ['ii', 'IV', 'V', 'I'],
+];
+
 const CHAINS = [
   { mode: 'major', title: 'I – IV – V – I', chords: [[0, 'maj'], [5, 'maj'], [7, 'maj'], [0, 'maj']] },
   { mode: 'major', title: 'I – vi – IV – V', chords: [[0, 'maj'], [9, 'm'], [5, 'maj'], [7, 'maj']] },
@@ -82,7 +89,18 @@ export const STEPS = [
     example: () => MAJOR_DEGREES.slice(0, 6).map((d) => chord(d.off, d.q)),
   },
   {
-    id: 'fonctions', n: 5, kind: 'ear', rounds: 10, title: 'Maison, départ, tension (I, IV, V)',
+    id: 'suites', n: 5, kind: 'degseq', rounds: 6, title: 'Des suites en degrés',
+    goal: 'Jouer une suite d’accords donnée en chiffres romains, dans une tonalité, puis dans une autre.',
+    task: 'L’appli donne une tonalité et une suite de degrés (par exemple V – vi – IV). Joue les accords dans l’ordre. Ensuite, la même suite revient dans une autre tonalité.',
+    lesson: [
+      'Les musiciens retiennent les morceaux en degrés : « I – V – vi – IV » plutôt que « C – G – Am – F ». C’est ce qui permet de rejouer un morceau dans n’importe quelle tonalité.',
+      'Méthode : trouve la tonique, compte les notes de la gamme jusqu’au degré, et rappelle-toi la couleur : <b>I, IV, V majeurs</b> ; <b>ii, iii, vi mineurs</b> ; vii° diminué.',
+      'Exemple en Do : V – vi – IV = G – Am – F. En Ré : A – Bm – G.',
+    ],
+    example: () => [chord(7, 'maj'), chord(9, 'm'), chord(5, 'maj')],
+  },
+  {
+    id: 'fonctions', n: 6, kind: 'ear', rounds: 10, title: 'Maison, départ, tension (I, IV, V)',
     goal: 'Reconnaître à l’oreille le rôle des trois accords principaux.',
     task: 'L’appli joue l’accord de la tonalité (la maison), puis un accord mystère. Touche son rôle : I, IV ou V.',
     lesson: [
@@ -95,7 +113,7 @@ export const STEPS = [
     example: () => [chord(0, 'maj'), chord(5, 'maj'), chord(7, 'maj'), chord(0, 'maj')],
   },
   {
-    id: 'quatre', n: 6, kind: 'ear', rounds: 10, title: 'Les quatre accords de la pop (+ vi)',
+    id: 'quatre', n: 7, kind: 'ear', rounds: 10, title: 'Les quatre accords de la pop (+ vi)',
     goal: 'Reconnaître I, IV, V et vi : de quoi relever des centaines de chansons.',
     task: 'L’appli joue la maison (I), puis un accord mystère. Touche son degré : I, IV, V ou vi.',
     lesson: [
@@ -105,7 +123,7 @@ export const STEPS = [
     example: () => [chord(0, 'maj'), chord(7, 'maj'), chord(9, 'm'), chord(5, 'maj')],
   },
   {
-    id: 'septiemes', n: 7, kind: 'chord', rounds: 10, title: 'Les accords de 7e',
+    id: 'septiemes', n: 8, kind: 'chord', rounds: 10, title: 'Les accords de 7e',
     goal: 'Construire maj7, 7 et m7 sur n’importe quelle note.',
     task: 'L’appli affiche le nom d’un accord de 7e. Joue ses notes ensemble. La quinte peut manquer, mais la tierce et la 7e doivent y être.',
     lesson: [
@@ -117,7 +135,7 @@ export const STEPS = [
     example: () => [chord(0, 'M7'), chord(0, '7'), chord(0, 'm7')],
   },
   {
-    id: 'mineur', n: 8, kind: 'degree', rounds: 10, title: 'Les accords d’une gamme mineure',
+    id: 'mineur', n: 9, kind: 'degree', rounds: 10, title: 'Les accords d’une gamme mineure',
     goal: 'Construire les accords d’un morceau en mineur, et comprendre pourquoi le V est majeur.',
     task: 'L’appli donne une tonalité mineure et un chiffre romain. Joue l’accord correspondant.',
     lesson: [
@@ -128,7 +146,7 @@ export const STEPS = [
     example: () => [chord(9, 'm'), chord(2, 'm'), chord(4, '7'), chord(9, 'm')],
   },
   {
-    id: 'enchainer', n: 9, kind: 'chain', rounds: 4, title: 'Enchaîner sans sauter (renversements)',
+    id: 'enchainer', n: 10, kind: 'chain', rounds: 4, title: 'Enchaîner sans sauter (renversements)',
     goal: 'Passer d’un accord à l’autre en bougeant la main le moins possible.',
     task: 'Joue les accords dans l’ordre. Un accord n’est validé que si ta main droite ne saute pas : chaque note bouge de 2 demi-tons au plus, ou reste en place.',
     lesson: [
@@ -139,7 +157,7 @@ export const STEPS = [
     example: () => ({ chain: [chord(0, 'maj'), chord(5, 'maj'), chord(7, 'maj'), chord(0, 'maj')] }),
   },
   {
-    id: 'defis', n: 10, kind: 'drills', rounds: 0, title: 'Les défis : tension, transposition, oreille',
+    id: 'defis', n: 11, kind: 'drills', rounds: 0, title: 'Les défis : tension, transposition, oreille',
     goal: 'Mélanger tout ce qui précède, sur de vraies situations de morceaux.',
     task: '',
     lesson: [],
@@ -236,6 +254,15 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
         sound: [{ midis: ctx.cadence[0], dur: 1.1 }, { midis: [], dur: 0.4 }, { midis, dur: 1.6 }],
       };
     });
+  }
+  if (step.kind === 'degseq') {
+    // Une suite sur deux reprend la précédente dans une autre tonalité.
+    const again = last && !last.second;
+    const suite = again ? last.suite : pick(DEGREE_SUITES.filter((x) => !last || x !== last.suite), rng);
+    const tonics = pool(MAJOR_ORDER, s).filter((t) => !again || t !== last.key.tonic);
+    const key = { tonic: pick(tonics, rng), mode: 'major' };
+    const chords = suite.map((r) => chord(key.tonic + DEG[r].off, DEG[r].q));
+    return { sig: suite.join() + key.tonic, key, suite, second: !!again, romans: suite, chords, midis: voiceAll(chords) };
   }
   if (step.kind === 'chain') {
     return fresh(() => {

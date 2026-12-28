@@ -402,3 +402,5 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .d-choices .choice.right { background: var(--accent); color: #1a1208; border-color: var(--accent); opacity: 1; }
 .d-choices .choice.wrong { opacity: 0.35; text-decoration: line-through; }
 @media (max-height: 700px) { .d-goal { font-size: 18px; } .d-lesson p { font-size: 14px; margin-bottom: 6px; } .d-roman.big { font-size: 36px; } }
+.d-chip.deg b { font-family: var(--mono); font-size: 24px; }
+.d-chip.deg i { font-family: inherit; font-size: 13px; }
