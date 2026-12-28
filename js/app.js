@@ -1076,6 +1076,7 @@ function playLessonExample() {
 function nextRound() {
   const d = state.drill;
   clearTimeout(d.autoT);
+  clearTimeout(d.longT);
   if (state.stop) state.stop();
   d.lesson = false;
   d.round++;
@@ -1150,7 +1151,11 @@ function drillNotes(kind) {
   renderKeys(); drillWheel();
   if (!d || !d.data || d.lesson || d.summary) return;
   // Après une réussite (avec erreur ou indice), jouer un nouvel accord passe aussi au suivant.
-  if (d.done) { if (kind === 'off') d.freed = true; else if (kind === 'on' && d.freed) nextRound(); return; }
+  if (d.done) {
+    if (d.def.kind === 'scale') { scaleAgain(kind); return; }
+    if (kind === 'off') d.freed = true; else if (kind === 'on' && d.freed) nextRound();
+    return;
+  }
   const held = state.held;
   const def = d.def, id = def.id;
   clearTimeout(d.wrongT);
@@ -1231,6 +1236,37 @@ function drillNotes(kind) {
   }
 }
 
+/**
+ * Gamme réussie : il peut la rejouer autant qu'il veut (comptée à chaque tour complet).
+ * Pour passer : pédale, « Suivant », ou une touche gardée enfoncée une seconde.
+ */
+function scaleAgain(kind) {
+  const d = state.drill;
+  const held = state.held;
+  const fresh = held.filter((n) => !d.prevHeld.has(n)).sort((a, b) => a - b);
+  d.prevHeld = new Set(held);
+  if (kind !== 'on' || !fresh.length) return;
+  let completed = false;
+  for (const n of fresh) {
+    const r = P.scaleNote(n, d.data, d.rstep);
+    if (r === 'next') d.rstep++;
+    else if (r === 'wrong') d.rstep = T.pc(n) === d.data.pcs[0] ? 1 : 0;
+    if (d.rstep >= d.data.pcs.length) {
+      d.reps++;
+      d.rstep = 0;
+      completed = true;
+      d.msg = `✓ Encore une fois juste (${d.reps + 1} fois) : ${esc(d.data.names.join(' '))}.`;
+      renderDrill();
+    }
+  }
+  clearTimeout(d.longT);
+  if (completed) return; // la dernière note d'une gamme se tient souvent : ce n'est pas un appui long
+  const last = fresh[fresh.length - 1];
+  d.longT = setTimeout(() => {
+    if (state.drill === d && d.done && !d.summary && midi.heldNotes().includes(last)) nextRound();
+  }, 1500);
+}
+
 function chainSettled(target) {
   const d = state.drill;
   if (!d || d.done || state.view !== 'drill' || d.data.chords[d.step] !== target) return;
@@ -1272,8 +1308,9 @@ function drillSuccess(res = {}) {
   d.ok++;
   const clean = d.tries === 0 && !d.hint;
   if (clean) d.first++;
+  d.reps = 0; d.rstep = 0;
   // Réussi du premier coup : on enchaîne tout seul, le temps de voir le ✓ (et d'entendre l'accord).
-  if (clean) {
+  if (clean && d.def.kind !== 'scale') {
     d.auto = true;
     const round = d.round;
     clearTimeout(d.autoT);
@@ -1496,7 +1533,7 @@ function renderDrill() {
   $('#d-card').innerHTML = `<div class="d-intro"><b>Consigne :</b> ${esc(step ? def.task : def.intro)}</div>${body}
     <div class="d-msg ${d.done ? 'ok' : ''}">${d.msg || ''}</div>
     <div class="d-actions">${actions}</div>
-    <div class="d-foot">${d.done ? (d.auto ? 'Du premier coup : on passe à la suite…' : 'Pour continuer : touche Suivant, la pédale, ou joue directement la suite.') : hearable ? 'Pédale : réécouter' : ''}</div>`;
+    <div class="d-foot">${d.done ? (d.def.kind === 'scale' ? 'Rejoue la gamme autant de fois que tu veux. Pour passer : pédale, Suivant, ou garde une touche enfoncée une seconde et demie.' : d.auto ? 'Du premier coup : on passe à la suite…' : 'Pour continuer : touche Suivant, la pédale, ou joue directement la suite.') : hearable ? 'Pédale : réécouter' : ''}</div>`;
   $('#d-card').querySelectorAll('[data-da]').forEach((b) => {
     b.onclick = () => ({ next: nextRound, hear: drillSound, hint: drillHint, skip: drillSkip, lesson: openLesson })[b.dataset.da]();
   });
