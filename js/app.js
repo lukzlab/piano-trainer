@@ -611,7 +611,7 @@ function decideHint(g1, g2) {
   const only1 = g1.pcs.filter((p) => !g2.pcs.includes(p));
   const only2 = g2.pcs.filter((p) => !g1.pcs.includes(p));
   const n1 = esc(T.scaleName(g1, fr())), n2 = esc(T.scaleName(g2, fr()));
-  if (!only1.length) return `Mêmes notes que ${n2} : c’est la note où la musique se pose qui décide.`;
+  if (!only1.length) return `Mêmes notes que ${n2}. Écoute où la musique se pose : sur <b>${nm(g1, g1.pcs[0])}</b>, c’est ${n1} ; sur <b>${nm(g2, g2.pcs[0])}</b>, c’est ${n2}.`;
   if (only1.length === 1 && only2.length === 1) {
     return `Pour trancher, joue <b>${nm(g1, only1[0])}</b> (${n1}) puis <b>${nm(g2, only2[0])}</b> (${n2}) sur la musique : celle qui sonne faux élimine sa gamme.`;
   }
