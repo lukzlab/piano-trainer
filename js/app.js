@@ -2203,18 +2203,17 @@ function challengeKeyNotes(held) {
   d.wrongT = setTimeout(() => {
     const b = C.keyAnswer(midi.heldNotes(), key);
     if (!b || b.kind === 'ok' || b.kind === 'note' || d.keyFound || d.done || state.view !== 'drill') return;
+    // Sur la vidéo, la version peut être transposée : ce qu'il entend comme maison fait foi, les accords confirmeront.
+    if (b.kind === 'other' && d.mode === 'video') { challengeKeyFound(b.offset, b.key.mode !== key.mode, false, true); return; }
     d.tries++;
     if (b.kind === 'color') d.msg = 'Bonne note de départ, mais pas la bonne couleur : essaie l’autre, majeur ↔ mineur.';
     else if (b.kind === 'wrong') d.msg = 'La maison est un accord majeur ou mineur. Écoute la note où la musique se pose, puis cherche son accord.';
-    else if (d.mode === 'video') {
-      d.alt = b;
-      d.msg = `Ce n’est pas la tonalité de la version d’origine. Écoute encore où la musique se pose. Si ta vidéo est une reprise transposée, elle peut être en ${keyIn(b.key)} : dis-le avec le bouton.`;
-    } else d.msg = `Tu joues ${keyIn(b.key)} : ce n’est pas la maison. Écoute la fin de la boucle, là où la musique se repose.`;
+    else d.msg = `Tu joues ${keyIn(b.key)} : ce n’est pas la maison. Écoute la fin de la boucle, là où la musique se repose.`;
     renderDrill();
   }, 450);
 }
 
-function challengeKeyFound(offset, rel = false, given = false) {
+function challengeKeyFound(offset, rel = false, given = false, moved = false) {
   const d = state.drill;
   clearTimeout(d.wrongT);
   d.offset = offset;
@@ -2226,7 +2225,8 @@ function challengeKeyFound(offset, rel = false, given = false) {
   state.armedAt = state.plays;
   showKeys(null);
   const k = d.data.key;
-  d.msg = (given ? `La maison : <b>${keyIn(k)}</b>.`
+  d.msg = (moved ? `✓ Ta version est en <b>${keyIn(rel ? C.relativeOf(k) : k)}</b>${rel ? ` (la grille se lit en ${keyIn(k)}, son relatif)` : ''}. L’originale est en ${keyIn(d.base.key)} : tout le défi est transposé, seuls les degrés comptent. Si les accords ne collent pas, touche « ↺ Tonalité ».`
+    : given ? `La maison : <b>${keyIn(k)}</b>.`
     : rel ? `✓ Tu as joué ${keyIn(C.relativeOf(k))}, son relatif : c’est la même gamme. La grille se lit en <b>${keyIn(k)}</b>.`
     : `✓ Trouvé : la maison est <b>${keyIn(k)}</b>.`)
     + ` Sa gamme : ${esc(scaleOf(k))}. Maintenant, les accords : presque tous sont faits de ces notes.`;
@@ -2331,7 +2331,7 @@ function renderChallenge() {
   }).join('');
   const listen = d.mode === 'synth' ? 'L’appli joue l’extrait en boucle.' : 'Lance la vidéo.';
   const task = !d.keyFound && !d.done
-    ? `${listen} 1) Trouve la maison : la note puis l’accord où la musique se pose, majeur ou mineur. Une note seule suffit pour vérifier la tonique.`
+    ? `${listen} 1) Trouve la maison : la note puis l’accord où la musique se pose, majeur ou mineur.${d.mode === 'video' ? ' Si ta version est dans une autre tonalité que l’originale, l’appli transpose le défi.' : ' Une note seule suffit pour vérifier la tonique.'}`
     : `${listen} 2) Trouve ses accords au clavier, dans l’ordre : chaque accord juste se dévoile. La couleur suffit (Am7 compte pour Am).`;
   const vplay = d.mode === 'video' && state.player ? `<button class="btn" data-da="vplay">${state.player.playing() ? '❚❚ Pause' : '▶ Lecture'}</button><button class="btn" data-da="vback">⏪ 5 s</button>` : '';
   const actions = d.done
@@ -2339,7 +2339,6 @@ function renderChallenge() {
        <button class="btn" data-da="csave">＋ Ajouter à mes morceaux</button>
        ${d.mode === 'synth' ? '<button class="btn" data-da="cloop">▶ Réécouter</button>' : vplay}`
     : `${d.mode === 'synth' ? `<button class="btn" data-da="cloop">${d.looping ? '⏸ Arrêter la boucle' : '▶ Écouter la boucle'}</button>` : vplay}
-       ${d.alt && !d.keyFound && d.mode === 'video' ? `<button class="btn" data-da="calt">Ma version est en ${keyIn(d.alt.key)}</button>` : ''}
        <button class="btn" data-da="chint">💡 Indice</button>
        <button class="btn ghost" data-da="cskip">Voir la grille</button>
        ${d.mode === 'video' && d.keyFound ? '<button class="btn ghost" data-da="ckeyreset">↺ Tonalité</button>' : ''}
@@ -2356,7 +2355,7 @@ function renderChallenge() {
       cloop: () => (d.looping ? (stopLoop(), renderDrill()) : challengeLoop()),
       chint: challengeHint, cskip: challengeSkip, cnext: () => startDrills([{ id: 'releve', song: nextChallenge(d.song, d.mode).id, mode: d.mode }], true),
       csave: challengeToSong, cvid: () => showChallengeFinder(true),
-      calt: () => challengeKeyFound(d.alt.offset), ckeyreset: challengeKeyReset,
+      ckeyreset: challengeKeyReset,
       csynth: () => setChallengeMode('synth'), cvideo: () => setChallengeMode('video'),
       vplay: () => state.player && state.player.toggle(), vback: () => state.player && state.player.seek(state.player.time() - 5),
     })[b.dataset.da]();

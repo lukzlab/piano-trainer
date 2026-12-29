@@ -149,6 +149,6 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 
 ## Défis morceaux : la vidéo d'abord, la tonalité avant les accords (29/12/2026)
 - Le mode vidéo est le mode principal (▶ vidéo en premier, puces du parcours, accueil, bilan) ; le synthé reste en secours. En cours de défi : « 🎹 Au synthé » / « ▶ Sur la vidéo » sans perdre ce qui est trouvé.
-- Étape 1 : trouver la maison. Une note seule (tonique ou celle du relatif) donne un retour positif ; l'accord de la tonique, ou celui du relatif (même gamme), valide. Mauvaise couleur ou autre tonalité : message après 450 ms, compté comme essai. Sur la vidéo, une autre tonalité propose « Ma version est en X » (reprise transposée) ; « ↺ Tonalité » pour revenir en arrière.
+- Étape 1 : trouver la maison. Une note seule (tonique ou celle du relatif) donne un retour positif ; l'accord de la tonique, ou celui du relatif (même gamme), valide. Mauvaise couleur ou autre tonalité : message après 450 ms, compté comme essai. Sur la vidéo, un accord majeur ou mineur qui n'est pas la tonalité d'origine est pris comme la maison de sa version : le défi est transposé d'office (seuls les degrés comptent), sans compter d'essai ; « ↺ Tonalité » pour revenir en arrière.
 - La tonalité n'est plus jamais donnée d'office (ni au synthé niveau 1, ni sur la boussole). Indices de l'étape 1 : écouter la fin de la boucle, puis la tonique, puis la tonalité. Indices des accords : degré, nom, touches.
 - Logique : `keyAnswer`, `relativeOf` dans js/challenges.js, testés.
