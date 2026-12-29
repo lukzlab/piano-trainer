@@ -2085,6 +2085,8 @@ function startChallengeRound(d) {
   d.keyFound = false;
   d.khint = 0;
   d.alt = null;
+  d.cand = null;
+  d.knotes = [];
   const box = $('.drill-wheel');
   box.classList.toggle('video', d.mode === 'video');
   if (d.mode === 'video') {
@@ -2151,6 +2153,7 @@ function challengeNotes(kind) {
   const d = state.drill;
   if (d.done || !d.data) return;
   const held = state.held;
+  if (!d.keyFound) trackKeyNotes(kind);
   if (state.plays <= state.armedAt || kind === 'off') return;
   if (!d.keyFound) { challengeKeyNotes(held); return; }
   const target = d.data.chords[d.step];
@@ -2184,33 +2187,65 @@ function challengeNotes(kind) {
 const scaleOf = (k) => T.scaleNoteNames({ key: k, harmonic: false, pcs: T.SCALES[k.mode].map((x) => T.pc(k.tonic + x)) }, fr()).join(' ');
 const keyIn = (k) => esc(T.keyName(k, fr()));
 
+/** Les notes qu'il joue en cherchant la tonalité, pour la jauge (seulement les nouvelles). */
+function trackKeyNotes(kind) {
+  const d = state.drill;
+  const now = state.held.slice();
+  if (kind !== 'off') {
+    const prev = new Set(d.prevHeld || []);
+    const fresh = now.filter((n) => !prev.has(n));
+    if (fresh.length) {
+      (d.knotes ||= []).push(...fresh);
+      const g = $('#d-gauge');
+      if (g) g.innerHTML = gaugeHtml();
+    }
+  }
+  d.prevHeld = now;
+}
+
+/** La jauge : après 6 notes, la part des 8 dernières qui sont dans la gamme. Rien avant, pour ne rien dévoiler. */
+function gaugeHtml() {
+  const d = state.drill;
+  const notes = d.knotes || [];
+  if (d.keyFound || d.done || notes.length < 6) return '';
+  const pct = Math.round(100 * C.scaleFit(notes, d.base.key));
+  const col = pct >= 85 ? 'good' : pct >= 60 ? 'mid' : 'bad';
+  const txt = pct >= 85 ? 'Tes notes sont dans la gamme. Cherche celle où la musique se pose, joue son accord et valide-le.'
+    : pct >= 60 ? 'Tu t’approches : quelques notes sortent de la gamme.'
+    : 'Beaucoup de notes sortent de la gamme : écoute encore.' + (d.mode === 'video' ? ' (La jauge suit la version d’origine : si ta vidéo est transposée, fie-toi à ton oreille.)' : '');
+  return `<div class="gauge ${col}"><span class="gauge-bar"><i style="width:${pct}%"></i></span><b>${pct} %</b><small>${txt}</small></div>`;
+}
+
 /** Première étape du défi : trouver la maison (la tonalité) avant les accords. */
 function challengeKeyNotes(held) {
   const d = state.drill;
-  const key = d.base.key;
-  const a = C.keyAnswer(held, key);
   clearTimeout(d.wrongT);
-  if (!a) return;
-  const origin = d.mode === 'video' ? ' de la version d’origine' : '';
-  if (a.kind === 'note') {
-    d.msg = a.rel
-      ? `Cette note peut servir de maison${origin} ✓ Joue maintenant son accord : majeur ou mineur ?`
-      : `Oui, c’est la note de la maison${origin} ✓ Joue maintenant son accord : majeur ou mineur ?`;
-    renderDrill();
-    return;
-  }
-  if (a.kind === 'ok') { challengeKeyFound(0, a.rel); return; }
+  if (new Set(held.map(T.pc)).size < 3) return;
+  // Un accord tenu devient une proposition ; rien n'est validé tant qu'il ne l'a pas décidé.
   d.wrongT = setTimeout(() => {
-    const b = C.keyAnswer(midi.heldNotes(), key);
-    if (!b || b.kind === 'ok' || b.kind === 'note' || d.keyFound || d.done || state.view !== 'drill') return;
-    // Sur la vidéo, la version peut être transposée : ce qu'il entend comme maison fait foi, les accords confirmeront.
-    if (b.kind === 'other' && d.mode === 'video') { challengeKeyFound(b.offset, b.key.mode !== key.mode, false, true); return; }
-    d.tries++;
-    if (b.kind === 'color') d.msg = 'Bonne note de départ, mais pas la bonne couleur : essaie l’autre, majeur ↔ mineur.';
-    else if (b.kind === 'wrong') d.msg = 'La maison est un accord majeur ou mineur. Écoute la note où la musique se pose, puis cherche son accord.';
-    else d.msg = `Tu joues ${keyIn(b.key)} : ce n’est pas la maison. Écoute la fin de la boucle, là où la musique se repose.`;
+    if (d.keyFound || d.done || state.view !== 'drill') return;
+    const h = C.homeOf(midi.heldNotes());
+    if (!h) return;
+    d.cand = h;
+    d.msg = `Tu joues ${keyIn(h)}. Si c’est la maison, valide-le ; sinon, continue de chercher.`;
     renderDrill();
   }, 450);
+}
+
+/** Il décide : cet accord est la maison. Le verdict n'arrive qu'ici. */
+function challengeKeyValidate() {
+  const d = state.drill;
+  const h = d.cand;
+  if (!h || d.keyFound) return;
+  const v = C.judgeHome(h, d.base.key);
+  if (v.kind === 'ok') { challengeKeyFound(0, v.rel); return; }
+  // Sur la vidéo, la version peut être transposée : ce qu'il a validé fait foi, les accords confirmeront.
+  if (d.mode === 'video') { challengeKeyFound(v.offset, h.mode !== d.base.key.mode, false, true); return; }
+  d.tries++;
+  d.cand = null;
+  d.msg = v.kind === 'color' ? 'Bonne note de départ, mais pas la bonne couleur : essaie l’autre, majeur ↔ mineur.'
+    : `${keyIn(h)} n’est pas la maison. Écoute la fin de la boucle, là où la musique se repose.`;
+  renderDrill();
 }
 
 function challengeKeyFound(offset, rel = false, given = false, moved = false) {
@@ -2220,6 +2255,7 @@ function challengeKeyFound(offset, rel = false, given = false, moved = false) {
   d.data = offset ? C.transposeChallenge(d.base, offset) : d.base;
   d.keyFound = true;
   d.alt = null;
+  d.cand = null;
   d.step = 0;
   d.found = [];
   state.armedAt = state.plays;
@@ -2253,7 +2289,7 @@ function setChallengeMode(m) {
 
 function challengeKeyReset() {
   const d = state.drill;
-  Object.assign(d, { keyFound: false, offset: null, data: d.base, step: 0, found: [], alt: null, msg: 'Retrouve la maison de ta version : joue l’accord où la musique se pose.' });
+  Object.assign(d, { keyFound: false, cand: null, knotes: [], offset: null, data: d.base, step: 0, found: [], alt: null, msg: 'Retrouve la maison de ta version : joue l’accord où la musique se pose, puis valide-le.' });
   showKeys(null);
   renderDrill(); renderKeys();
 }
@@ -2331,7 +2367,7 @@ function renderChallenge() {
   }).join('');
   const listen = d.mode === 'synth' ? 'L’appli joue l’extrait en boucle.' : 'Lance la vidéo.';
   const task = !d.keyFound && !d.done
-    ? `${listen} 1) Trouve la maison : la note puis l’accord où la musique se pose, majeur ou mineur.${d.mode === 'video' ? ' Si ta version est dans une autre tonalité que l’originale, l’appli transpose le défi.' : ' Une note seule suffit pour vérifier la tonique.'}`
+    ? `${listen} 1) Trouve la maison : improvise pour trouver les notes qui collent (une jauge s’affiche après quelques notes), puis joue l’accord où la musique se pose, majeur ou mineur, et valide-le.${d.mode === 'video' ? ' Si ta version est dans une autre tonalité que l’originale, l’appli transpose le défi.' : ''}`
     : `${listen} 2) Trouve ses accords au clavier, dans l’ordre : chaque accord juste se dévoile. La couleur suffit (Am7 compte pour Am).`;
   const vplay = d.mode === 'video' && state.player ? `<button class="btn" data-da="vplay">${state.player.playing() ? '❚❚ Pause' : '▶ Lecture'}</button><button class="btn" data-da="vback">⏪ 5 s</button>` : '';
   const actions = d.done
@@ -2339,6 +2375,7 @@ function renderChallenge() {
        <button class="btn" data-da="csave">＋ Ajouter à mes morceaux</button>
        ${d.mode === 'synth' ? '<button class="btn" data-da="cloop">▶ Réécouter</button>' : vplay}`
     : `${d.mode === 'synth' ? `<button class="btn" data-da="cloop">${d.looping ? '⏸ Arrêter la boucle' : '▶ Écouter la boucle'}</button>` : vplay}
+       ${d.cand && !d.keyFound ? `<button class="btn primary" data-da="ckeyok">✓ La maison : ${keyIn(d.cand)}</button>` : ''}
        <button class="btn" data-da="chint">💡 Indice</button>
        <button class="btn ghost" data-da="cskip">Voir la grille</button>
        ${d.mode === 'video' && d.keyFound ? '<button class="btn ghost" data-da="ckeyreset">↺ Tonalité</button>' : ''}
@@ -2347,6 +2384,7 @@ function renderChallenge() {
     <div class="d-key">${esc(lv.title)}${showKey ? ' · ' + keyIn(k) : ' · tonalité à trouver'}</div>
     <div class="d-big">${esc(song.title)} <span class="d-arrow">${esc(song.artist)}</span></div>
     <div class="d-chips">${chips}</div>
+    <div id="d-gauge">${gaugeHtml()}</div>
     <div class="d-msg ${d.done ? 'ok' : ''}">${d.msg || ''}</div>
     <div class="d-actions">${actions}</div>
     <div class="d-foot">Pédale : ${d.done ? 'morceau suivant' : d.mode === 'synth' ? 'lancer ou arrêter la boucle' : 'lecture / pause de la vidéo'}</div>`;
@@ -2355,7 +2393,7 @@ function renderChallenge() {
       cloop: () => (d.looping ? (stopLoop(), renderDrill()) : challengeLoop()),
       chint: challengeHint, cskip: challengeSkip, cnext: () => startDrills([{ id: 'releve', song: nextChallenge(d.song, d.mode).id, mode: d.mode }], true),
       csave: challengeToSong, cvid: () => showChallengeFinder(true),
-      ckeyreset: challengeKeyReset,
+      ckeyreset: challengeKeyReset, ckeyok: challengeKeyValidate,
       csynth: () => setChallengeMode('synth'), cvideo: () => setChallengeMode('video'),
       vplay: () => state.player && state.player.toggle(), vback: () => state.player && state.player.seek(state.player.time() - 5),
     })[b.dataset.da]();

@@ -69,3 +69,27 @@ test('défi : trouver la maison avant les accords', async () => {
   assert.deepEqual(keyAnswer([65, 69, 72], cMin), { kind: 'other', key: { tonic: 5, mode: 'major' }, offset: 2 });
   assert.equal(keyAnswer([59, 62, 65], cMin).kind, 'wrong');
 });
+
+test('défi : la jauge des notes dans la gamme', async () => {
+  const { scaleFit } = await import('../js/challenges.js');
+  const db = { tonic: 1, mode: 'major' };
+  assert.equal(scaleFit([], db), 0);
+  assert.equal(scaleFit([61, 63, 65, 66, 68, 70, 72, 73], db), 1); // la gamme de Ré♭
+  assert.equal(scaleFit([60, 62, 64, 65, 67, 69, 71, 72], db), 3 / 8); // celle de Do : seuls Do, Fa et Do y sont
+  assert.equal(scaleFit([62, 62, 62, 62, 61, 63, 65, 66, 68, 70], db), 6 / 8); // seules les 8 dernières comptent
+  assert.equal(scaleFit([70, 72, 73], { tonic: 10, mode: 'minor' }), 1); // le relatif : même gamme
+});
+
+test('défi : la maison proposée, puis jugée', async () => {
+  const { homeOf, judgeHome } = await import('../js/challenges.js');
+  const cMin = { tonic: 0, mode: 'minor' };
+  assert.deepEqual(homeOf([60, 63, 67]), { tonic: 0, mode: 'minor' });
+  assert.deepEqual(homeOf([55, 60, 64]), { tonic: 0, mode: 'major' });
+  assert.equal(homeOf([60, 64]), null);
+  assert.equal(homeOf([59, 62, 65]), null);
+  assert.deepEqual(judgeHome({ tonic: 0, mode: 'minor' }, cMin), { kind: 'ok' });
+  assert.deepEqual(judgeHome({ tonic: 3, mode: 'major' }, cMin), { kind: 'ok', rel: true });
+  assert.deepEqual(judgeHome({ tonic: 0, mode: 'major' }, cMin), { kind: 'color', offset: 9 });
+  assert.deepEqual(judgeHome({ tonic: 2, mode: 'minor' }, cMin), { kind: 'other', offset: 2 });
+  assert.deepEqual(judgeHome({ tonic: 5, mode: 'major' }, cMin), { kind: 'other', offset: 2 });
+});

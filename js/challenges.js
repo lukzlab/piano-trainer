@@ -1,6 +1,6 @@
 // Défis sur des morceaux : retrouver à l'oreille les accords d'un extrait connu,
 // joué par l'appli (synthé) ou par la vraie vidéo. Logique seule, testée avec `node --test tests/`.
-import { pc, identifyChord, analyze, QUALITIES } from './theory.js';
+import { pc, identifyChord, analyze, QUALITIES, SCALES } from './theory.js';
 import { voiceAll, matches } from './jazz.js';
 import { parseChord } from './examples.js';
 
@@ -94,6 +94,34 @@ export const relativeOf = (k) => (k.mode === 'major' ? { tonic: pc(k.tonic + 9),
  *   'color' (la bonne note, mais majeur au lieu de mineur ou l'inverse),
  *   'other' (une autre tonalité : sur une reprise transposée, offset dit de combien), 'wrong' (ni majeur ni mineur).
  */
+/** Part des dernières notes jouées (n au plus) qui sont dans la gamme de la tonalité (0 à 1). */
+export function scaleFit(notes, key, n = 8) {
+  const last = notes.slice(-n);
+  if (!last.length) return 0;
+  const set = new Set(SCALES[key.mode].map((x) => pc(key.tonic + x)));
+  return last.filter((m) => set.has(pc(m))).length / last.length;
+}
+
+/** L'accord joué, vu comme une maison possible : { tonic, mode }, ou null (pas un accord majeur ou mineur). */
+export function homeOf(held) {
+  if (new Set(held.map(pc)).size < 3) return null;
+  const id = identifyChord(held);
+  if (!id || DIM.includes(id.quality) || id.quality === 'aug') return null;
+  return { tonic: id.root, mode: THIRD[id.quality] === 'm' ? 'minor' : 'major' };
+}
+
+/**
+ * La maison qu'il a validée, jugée par rapport à la tonalité : 'ok' (rel: true pour le relatif),
+ * sinon 'color' (bonne tonique, autre couleur) ou 'other', avec le décalage d'une reprise transposée.
+ */
+export function judgeHome(home, key) {
+  const rel = relativeOf(key);
+  if (home.tonic === key.tonic && home.mode === key.mode) return { kind: 'ok' };
+  if (home.tonic === rel.tonic && home.mode === rel.mode) return { kind: 'ok', rel: true };
+  const offset = pc(home.tonic - (home.mode === key.mode ? key.tonic : rel.tonic));
+  return { kind: home.tonic === key.tonic ? 'color' : 'other', offset };
+}
+
 export function keyAnswer(held, key) {
   const pcs = [...new Set(held.map(pc))];
   const rel = relativeOf(key);
