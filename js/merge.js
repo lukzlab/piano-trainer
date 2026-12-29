@@ -45,6 +45,10 @@ export function mergeData(data, other) {
     };
   }
 
+  // Chronos : le meilleur record des deux.
+  const cr = (data.chrono ||= {});
+  for (const [id, n] of Object.entries(other.chrono || {})) cr[id] = Math.max(cr[id] || 0, n || 0);
+
   // Compteurs du jeu : chaque appareil a les siens ; on garde la version la plus récente de chacun.
   const stats = (data.stats ||= {});
   for (const [dev, st] of Object.entries(other.stats || {})) {

@@ -65,7 +65,7 @@ function toast(msg) {
 const goal = () => store.settings().goal || 100;
 const agg = () => G.aggregate(store.allStats());
 const todayXp = () => agg().days[D.dayOf()]?.xp || 0;
-const gameCtx = () => G.badgeContext({ stats: store.allStats(), history: store.history(), path: store.pathProgress(), challenges: store.challenges(), songs: store.songs(), goal: goal() });
+const gameCtx = () => G.badgeContext({ stats: store.allStats(), history: store.history(), path: store.pathProgress(), challenges: store.challenges(), songs: store.songs(), goal: goal(), chrono: store.chronos() });
 
 /** Anneau de progression (objectif du jour). */
 function ring(pct, size = 44, stroke = 5) {
@@ -1215,6 +1215,9 @@ function renderSessionCard() {
   </div>`;
 }
 
+/** Les étapes où l'on peut jouer contre la montre : un accord à trouver, vite. */
+const CHRONO_KINDS = ['chord', 'degree'];
+
 /** Sous une étape : les morceaux qu'elle rend jouables (à faire si elle est validée, à débloquer sinon). */
 function pathSongs(s, e) {
   const list = G.songsForStep(s.id, store.challenges());
@@ -1240,12 +1243,14 @@ function renderPathCard() {
     const ei = prog[s.id + P.INV];
     const inv = P.canReverse(s)
       ? `<button class="path-inv ${ei?.validated ? 'ok' : ''}" data-inv="${s.id}" title="À l’envers : des notes sont jouées, tu dis ce que c’est">⇄ à l’envers${ei?.validated ? ' ✓' : ei ? ' · ' + ei.best + ' %' : ''}</button>` : '';
+    const best = store.chronos()[s.id];
+    const chrono = CHRONO_KINDS.includes(s.kind) && e ? `<button class="path-inv path-chrono" data-chrono="${s.id}" title="Le plus de réussites possible en 60 secondes">⏱ chrono${best ? ' · ' + best : ''}</button>` : '';
     return `<div class="path-row"><button class="path-step ${st}" data-step="${s.id}"><span class="ps-n">${st === 'ok' ? '✓' : s.n}</span>
-      <span class="ps-t">${esc(s.title)}${meta ? `<small>${esc(meta)}</small>` : ''}</span></button>${inv}${pathSongs(s, e)}</div>`;
+      <span class="ps-t">${esc(s.title)}${meta ? `<small>${esc(meta)}</small>` : ''}</span></button>${inv}${chrono}${pathSongs(s, e)}</div>`;
   }).join('');
   return `<div class="path-card">
     <div class="h2">Le parcours</div>
-    <div class="path-sub">Touche une étape pour la travailler seule. « ⇄ à l’envers » : l’appli joue, et c’est toi qui dis ce que c’est. Elle est validée quand tu réussis 8 exercices sur 10 du premier coup, sans indice.</div>
+    <div class="path-sub">Touche une étape pour la travailler seule. « ⇄ à l’envers » : l’appli joue, et c’est toi qui dis ce que c’est. « ⏱ chrono » : le plus d’accords justes en 60 secondes. Elle est validée quand tu réussis 8 exercices sur 10 du premier coup, sans indice.</div>
     <div class="path-steps">${steps}</div>
   </div>`;
 }
@@ -1254,6 +1259,7 @@ function bindSessionCard() {
   if ($('#b-session')) $('#b-session').onclick = () => startDrills(todayPlan(), false);
   if ($('#b-target')) $('#b-target').onclick = () => { const tg = targeted(); if (tg) startDrills([tg], true); };
   if ($('#b-daily')) $('#b-daily').onclick = () => startDrills([G.dailyChallenge(D.dayOf(), store.pathProgress())], true);
+  app.querySelectorAll('[data-chrono]').forEach((b) => { b.onclick = () => startDrills([{ id: b.dataset.chrono, chrono: 60 }], true); });
   app.querySelectorAll('[data-inv]').forEach((b) => { b.onclick = () => startDrills([{ id: b.dataset.inv, inv: true }], true); });
   app.querySelectorAll('[data-step]').forEach((b) => {
     b.onclick = () => startDrills(b.dataset.step === 'defis' ? D.DRILLS.map((x) => ({ id: x.id })) : [{ id: b.dataset.step }], true);
@@ -1316,13 +1322,20 @@ function nextDrill() {
   d.review = !!it.review;
   d.daily = !!it.daily;
   d.focus = it.focus || null;
+  d.chrono = it.chrono || 0;
   d.inv = !!it.inv;
   d.song = it.song; d.mode = it.mode;
   d.round = -1; d.ok = 0; d.first = 0; d.last = null; d.ctx = null; d.lesson = false;
   if (isStep(d.def)) {
     const e = store.pathProgress()[d.def.id];
     d.ctx = P.startStep(d.def, e?.sessions || 0, Math.random, it.focus || null);
-    if (!e && !d.review && !d.inv && !d.daily) { openLesson(); return; } // première fois : la leçon d'abord
+    if (!e && !d.review && !d.inv && !d.daily && !d.chrono) { openLesson(); return; } // première fois : la leçon d'abord
+  }
+  if (d.chrono) {
+    d.rounds = 999;
+    d.endAt = Date.now() + d.chrono * 1000;
+    clearInterval(d.tick);
+    d.tick = setInterval(() => chronoTick(d), 200);
   }
   if (d.def.id === 'mystere') d.ctx = D.mysteryKey();
   if (d.def.id === 'tour') {
@@ -1330,6 +1343,23 @@ function nextDrill() {
     const prog = D.pickProgression(store.songs(), st.tour);
     d.ctx = { prog, step: st.steps[prog.id] || 0, from: prog.from ?? 0 };
   }
+  nextRound();
+}
+
+/** Chrono : le temps qui reste, et à zéro on arrête l'exercice en cours. */
+const chronoLeft = (d) => Math.max(0, Math.ceil((d.endAt - Date.now()) / 1000));
+const chronoLabel = (d) => `⏱ ${chronoLeft(d)} s · ${d.ok} réussi${d.ok > 1 ? 's' : ''}`;
+function chronoTick(d) {
+  if (state.drill !== d || state.view !== 'drill' || d.summary || !d.chrono) { clearInterval(d.tick); return; }
+  const el = $('#d-step');
+  if (chronoLeft(d) > 0) {
+    if (el) { el.textContent = chronoLabel(d); el.classList.toggle('hurry', chronoLeft(d) <= 10); }
+    return;
+  }
+  clearInterval(d.tick);
+  clearTimeout(d.autoT);
+  if (el) el.classList.remove('hurry');
+  d.rounds = d.round + 1; // le temps est écoulé : l'exercice en cours est le dernier
   nextRound();
 }
 
@@ -1378,7 +1408,13 @@ function nextRound() {
   const def = d.def;
   if (d.round >= d.rounds) {
     const r = { ok: d.ok, of: d.rounds, first: d.first, review: d.review, daily: d.daily };
-    if (isStep(def) && !d.review && !d.daily) {
+    if (d.chrono) {
+      r.chrono = d.ok; r.secs = d.chrono;
+      r.prev = store.chronoBest(planKey({ id: def.id, inv: d.inv }), d.ok);
+      r.record = d.ok > r.prev;
+      if (r.record && r.prev) celebrate('🏆', 'Nouveau record', d.ok + ' réussites en ' + d.chrono + ' secondes', 'level');
+    }
+    if (isStep(def) && !d.review && !d.daily && !d.chrono) {
       const pid = planKey({ id: def.id, inv: d.inv });
       const was = !!store.pathProgress()[pid]?.validated;
       r.pass = P.isPass(d.first, d.rounds);
@@ -1645,13 +1681,13 @@ function drillSuccess(res = {}) {
   gain({ clean, key: d.data.key, step: drillItem(d) });
   d.reps = 0; d.rstep = 0;
   // Réussi du premier coup : on enchaîne tout seul, le temps de voir le ✓ (et d'entendre l'accord).
-  if (clean && (d.def.kind !== 'scale' || d.inv)) {
+  if ((clean || d.chrono) && (d.def.kind !== 'scale' || d.inv)) {
     d.auto = true;
     const round = d.round;
     clearTimeout(d.autoT);
     d.autoT = setTimeout(() => {
       if (state.drill === d && d.done && !d.summary && d.round === round) nextRound();
-    }, d.def.kind === 'ear' || d.inv ? 1700 : 1100);
+    }, d.chrono ? 350 : d.def.kind === 'ear' || d.inv ? 1700 : 1100);
   }
   const k = d.data.key;
   const def = d.def;
@@ -1843,8 +1879,9 @@ function renderDrill() {
   const nm = (ch) => esc(T.chordName(ch, k, fr()));
   const kn = esc(T.keyName(k, fr()));
   const step = isStep(def);
-  $('#d-title').textContent = (d.daily ? 'Défi du jour · ' : '') + (step ? `Étape ${def.n} · ${def.title}` : def.title) + (d.inv ? ' · à l’envers' : '');
-  $('#d-step').textContent = (d.review ? (d.focus ? `Révision ciblée (${d.focus.map((k) => T.keyName(k, fr())).join(', ')}) · ` : 'Révision · ') : d.daily ? 'Points doublés · ' : '') + (d.plan.length > 1 ? `${d.i + 1}/${d.plan.length} · ` : '') + `exercice ${d.round + 1}/${d.rounds}`;
+  $('#d-title').textContent = (d.chrono ? '⏱ Chrono · ' : d.daily ? 'Défi du jour · ' : '') + (step ? `Étape ${def.n} · ${def.title}` : def.title) + (d.inv ? ' · à l’envers' : '');
+  if (d.chrono) $('#d-step').textContent = chronoLabel(d);
+  else $('#d-step').textContent = (d.review ? (d.focus ? `Révision ciblée (${d.focus.map((k) => T.keyName(k, fr())).join(', ')}) · ` : 'Révision · ') : d.daily ? 'Points doublés · ' : '') + (d.plan.length > 1 ? `${d.i + 1}/${d.plan.length} · ` : '') + `exercice ${d.round + 1}/${d.rounds}`;
 
   let body = '';
   if (d.inv) {
@@ -1977,6 +2014,10 @@ function finishDrills() {
     ${gb}
     <div class="d-results">${d.plan.map((x) => {
       const r = d.results[planKey(x)], def = defOf(x.id);
+      if (r.chrono !== undefined) {
+        return `<div class="d-res"><b>⏱ ${esc(isStep(def) ? def.n + '. ' + def.title : def.title)}${x.inv ? ' · à l’envers' : ''}</b>
+          <span>${r.chrono} réussi${r.chrono > 1 ? 's' : ''} en ${r.secs} s · ${r.record ? 'nouveau record 🏆' : 'record : ' + r.prev}</span></div>`;
+      }
       const verdict = r.review ? 'révision' : r.pass === undefined ? '' : r.pass ? 'étape validée' : `il en faut ${Math.ceil(r.of * 0.8)} pour valider`;
       return `<div class="d-res"><b>${esc(isStep(def) ? def.n + '. ' + def.title : def.title)}${x.inv ? ' · à l’envers' : ''}</b>
         <span>${r.first}/${r.of} du premier coup${verdict ? ' · ' + verdict : ''}</span></div>`;
@@ -1998,6 +2039,9 @@ function finishDrills() {
 }
 
 // ───────────────────────────────────────────── défis morceaux
+
+/** « Pourquoi ça marche » : l'analyse courte du morceau, une fois la grille trouvée. */
+const whyHtml = (id) => (C.ANALYSES[id] ? `<div class="d-why"><b>Pourquoi ça marche</b>${C.ANALYSES[id].map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : '');
 
 const RELEVE = { id: 'releve', kind: 'song', rounds: 1, title: 'Défi morceau', intro: '' };
 
@@ -2157,7 +2201,7 @@ function challengeSuccess() {
   store.save();
   store.logDrills(D.dayOf(), { ['releve:' + d.song]: { ok: 1, of: 1, first: d.tries === 0 ? 1 : 0 } }, false);
   const k = d.data.key;
-  d.msg = `✓ Trouvé ! En ${esc(T.keyName(k, fr()))} : ${d.data.chords.map((c) => `${nmIn(c, k)} <i class="r">${esc(C.romanOf(c, k))}</i>`).join(' – ')}.`;
+  d.msg = `✓ Trouvé ! En ${esc(T.keyName(k, fr()))} : ${d.data.chords.map((c) => `${nmIn(c, k)} <i class="r">${esc(C.romanOf(c, k))}</i>`).join(' – ')}.` + whyHtml(d.song);
   renderDrill();
 }
 
@@ -2179,7 +2223,7 @@ function challengeSkip() {
   d.done = true;
   stopLoop();
   const k = d.data.key;
-  d.msg = `La grille : ${d.data.chords.map((c) => `${nmIn(c, k)} <i class="r">${esc(C.romanOf(c, k))}</i>`).join(' – ')}.`;
+  d.msg = `La grille : ${d.data.chords.map((c) => `${nmIn(c, k)} <i class="r">${esc(C.romanOf(c, k))}</i>`).join(' – ')}.` + whyHtml(d.song);
   renderDrill();
 }
 

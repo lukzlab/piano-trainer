@@ -69,6 +69,15 @@ export function logDrills(day, drills, full) {
 /** Défis morceaux réussis : {morceau: {synth: true, video: true}}. */
 export const challenges = () => (data.challenges ||= {});
 
+/** Records des chronos : {étape: meilleur nombre de réussites en 60 s}. Renvoie l'ancien record. */
+export function chronoBest(id, n) {
+  const c = (data.chrono ||= {});
+  const prev = c[id] || 0;
+  if (n > prev) { c[id] = n; save(); }
+  return prev;
+}
+export const chronos = () => data.chrono || {};
+
 /** Avancement du parcours : {étape: {sessions, best, validated}}. */
 export const pathProgress = () => (data.path ||= {});
 export function logStep(id, first, rounds, pass) {

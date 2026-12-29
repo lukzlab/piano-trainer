@@ -142,3 +142,7 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 - `G.targetedReview(items, progress, étapeEnCours)` choisit l'exercice qui accroche le plus (hors étape en cours) et jusqu'à 3 tonalités → `{id, inv?, rounds: 5, review: true, focus: [keys]}`. La séance du jour la met à la place de la révision au hasard ; bouton « 🎯 Révision ciblée » dans Progrès.
 - `focus` passe par `startStep(..., focus)` → `ctx.focus` → `pool()` ne tire que ces tonalités (au moins 2, pour les exercices qui changent de tonalité).
 - `G.songStep(song)` : l'étape après laquelle un morceau est jouable (I-IV-V → fonctions ; + vi/ii/iii → quatre ; basse renversée → basse ; 7e → septiemes ; mineur → mineur ; hors gamme → defis ; on garde la plus avancée). Affiché sous chaque étape du parcours, dans le bilan quand l'étape est validée, en tag dans Défis morceaux, et l'accueil propose `G.nextSong()`.
+
+## Analyses des morceaux et chrono (déc. 2026)
+- `C.ANALYSES[id]` : 1 à 2 phrases par défi morceau, écrites **en degrés** (restent justes sur une vidéo transposée). Affichées (« Pourquoi ça marche ») quand le morceau est trouvé ou la grille montrée.
+- Chrono : plan `{id, chrono: 60}` sur les étapes de type chord/degree déjà ouvertes (bouton « ⏱ chrono » du parcours). Rounds illimités, passage auto en 350 ms (même après une erreur), arrêt à 0 s ; ne compte pas pour valider l'étape. Records dans `data.chrono[étape]` (fusion : le max), badge « Réflexe » à 15.

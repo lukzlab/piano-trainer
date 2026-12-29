@@ -106,3 +106,83 @@ export function loopSteps(ch) {
   });
   return steps;
 }
+
+/**
+ * Pourquoi ça marche : quelques lignes par morceau, en degrés (elles restent justes si la vidéo
+ * choisie est transposée). Affichées quand le morceau est trouvé, ou quand la réponse est donnée.
+ */
+export const ANALYSES = {
+  'let-it-be': [
+    'I – V – vi – IV : la suite la plus jouée de la pop. On part de la maison (I), la tension monte (V), le vi apporte la mélancolie, le IV adoucit.',
+    'La seconde moitié rentre par V – IV – I : finir par IV → I donne cette fin douce, « recueillie », qu’on entend dans les hymnes.',
+  ],
+  'stand-by-me': [
+    'I – vi – IV – V : la suite « années 50 » (on l’appelle aussi doo-wop). Le V, en dernier, relance chaque fois vers la maison.',
+    'Chaque accord dure deux mesures : la ligne de basse, très connue, a le temps de dessiner l’accord.',
+  ],
+  'with-or-without-you': [
+    'Les quatre accords de Let It Be, dans le même ordre : I – V – vi – IV. Toute la chanson tourne dessus.',
+    'Ce n’est pas l’harmonie qui fait monter l’émotion, c’est l’intensité : les mêmes accords, joués de plus en plus fort.',
+  ],
+  'no-woman-no-cry': [
+    'Encore I – V – vi – IV. Souvent joué avec le V renversé (sa tierce à la basse) : la basse descend alors note à note, 1 – 7 – 6, avant le IV.',
+    'Le reggae place l’accord sur les contretemps : écoute où tombent les accords, pas seulement lesquels.',
+  ],
+  'twist-and-shout': [
+    'I – IV – V : les trois accords du rock’n’roll. Le V reste longtemps suspendu : la tension s’accumule avant de retomber sur le I.',
+  ],
+  knockin: [
+    'I – V – ii, puis I – V – IV : le ii et le IV jouent le même rôle (le « départ ») et ont deux notes en commun. Ils s’échangent facilement.',
+    'Essaie de remplacer l’un par l’autre : la chanson garde son sens, seule la couleur change (le ii est plus sombre).',
+  ],
+  riptide: [
+    'vi – V – I : commencer par le vi fait croire à une tonalité mineure… puis le I remet tout en majeur. C’est le jeu entre une tonalité et sa relative.',
+  ],
+  zombie: [
+    'vi – IV – I – V : les quatre accords de la pop, mais en partant du vi. Même matériau que Let It Be, couleur beaucoup plus sombre.',
+    'Le point de départ d’une boucle change tout : la maison « ressentie » glisse vers le vi.',
+  ],
+  despacito: [
+    'La boucle de Zombie, vi – IV – I – V, exactement dans le même ordre. Ce qui change, c’est le rythme (reggaeton) et le tempo.',
+    'Preuve que la grille ne fait pas le style : le même enchaînement peut être rageur ou dansant.',
+  ],
+  canon: [
+    'I – V – vi – iii – IV – I – IV – V : les accords descendent d’une quarte, puis remontent d’une seconde, et ainsi de suite : un escalier qui descend doucement.',
+    'Le iii est rare en pop : c’est lui qui donne cette couleur « ancienne ». Des centaines de chansons reprennent cette grille.',
+  ],
+  'someone-like-you': [
+    'I – V – vi – IV, avec le V renversé : sa tierce à la basse fait descendre la basse d’un demi-ton, puis d’un ton (1 – 7 – 6). Plus fluide qu’un V en position normale.',
+    'Le piano arpège les accords : la basse renversée s’entend nettement sur la première note de chaque mesure.',
+  ],
+  'dont-stop': [
+    'I – V – vi – IV, comme Let It Be, mais en boucle rapide au piano. La mélodie de piano reste sur les notes communes aux accords : c’est ce qui la rend si fluide.',
+  ],
+  hallelujah: [
+    'I – vi en balancier, puis IV – V. Les paroles décrivent l’harmonie : « the fourth, the fifth » (le IV, le V), « the minor fall, the major lift » (la chute vers un accord mineur, le retour au majeur).',
+    'À trois temps (6/8) : compte « 1-2-3, 4-5-6 », l’accord change sur le 1.',
+  ],
+  'hit-the-road': [
+    'i – ♭VII – ♭VI – V : la « cadence andalouse ». La basse descend note à note sur quatre marches jusqu’au V.',
+    'Le V est majeur (sa tierce, la sensible, vient du mineur harmonique) : il tire fort vers le i, et la boucle repart.',
+  ],
+  bruno: [
+    '♭VI – V7 – i : le ♭VI prépare, le V7 tend (avec la sensible, du mineur harmonique), le i résout. Tension puis résolution, en mineur.',
+    'C’est l’intro que tu as décryptée : les accords du piano (m6 sur le 2e degré, V renversé, diminué sur la 4te) sont trois « habits » de ce même V7.',
+  ],
+  creep: [
+    'I – III – IV – iv : le III est majeur alors que la gamme attend un iii mineur. C’est un emprunt, la surprise qui fait toute la chanson.',
+    'Le IV devient iv (mineur) : un accord emprunté au mode mineur. Une note baisse d’un demi-ton, et tout devient triste.',
+  ],
+  'feuilles-mortes': [
+    'Deux ii – V – I d’affilée : un vers la relative majeure (iv7 – ♭VII7 – ♭IIIM7), puis un vers le mineur (iiø7 – V7 – i).',
+    'Les fondamentales descendent de quinte en quinte : sur ta boussole, le trajet fait le tour du cercle. C’est la grille de base du jazz.',
+  ],
+  'fly-me': [
+    'i7 – iv7 – ♭VII7 – ♭IIIM7 – ♭VIM7 – iiø7 – V7 – i : toute la gamme, chaque fondamentale une quinte sous la précédente. Le cycle des quintes à l’état pur.',
+    'Chaque accord a sa 7e : en jazz, l’accord de 4 sons est la norme. La 7e de chaque accord glisse d’un ton ou d’un demi-ton vers la tierce du suivant : la main bouge à peine.',
+  ],
+  blues: [
+    'Douze mesures : 4 de I, 2 de IV, 2 de I, puis V – IV – I – V pour relancer. Une forme si stable qu’on la joue sans se parler.',
+    'Tous les accords sont des 7 de dominante, même le I : « faux » en théorie classique, c’est exactement la couleur du blues.',
+  ],
+};

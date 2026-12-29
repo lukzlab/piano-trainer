@@ -156,6 +156,7 @@ export const BADGES = [
   { id: 'ok100', icon: '✅', title: 'Cent bonnes réponses', desc: '100 exercices réussis', got: (c) => c.agg.ok >= 100, prog: (c) => [c.agg.ok, 100] },
   { id: 'ok1000', icon: '🏅', title: 'Mille bonnes réponses', desc: '1 000 exercices réussis', got: (c) => c.agg.ok >= 1000, prog: (c) => [c.agg.ok, 1000] },
   { id: 'combo10', icon: '⚡', title: 'Dix d’affilée', desc: '10 réussites du premier coup à la suite', got: (c) => c.agg.combo >= 10, prog: (c) => [c.agg.combo, 10] },
+  { id: 'chrono15', icon: '⏱️', title: 'Réflexe', desc: '15 réussites dans un chrono de 60 secondes', got: (c) => c.chronoMax >= 15, prog: (c) => [c.chronoMax, 15] },
   { id: 'combo25', icon: '🌟', title: 'Intouchable', desc: '25 réussites du premier coup à la suite', got: (c) => c.agg.combo >= 25, prog: (c) => [c.agg.combo, 25] },
   { id: 'etape1', icon: '🪜', title: 'Première marche', desc: 'Valider une étape du parcours', got: (c) => c.steps >= 1 },
   { id: 'etapes8', icon: '🧗', title: 'À mi-chemin', desc: 'Valider 8 étapes du parcours', got: (c) => c.steps >= 8, prog: (c) => [c.steps, 8] },
@@ -172,11 +173,12 @@ export const BADGES = [
 ];
 
 /** Tout ce dont les badges ont besoin, calculé une fois. */
-export function badgeContext({ stats, history = [], path = {}, challenges = {}, songs = [], goal = 100 }) {
+export function badgeContext({ stats, history = [], path = {}, challenges = {}, songs = [], goal = 100, chrono = {} }) {
   const agg = aggregate(stats);
   const days = playedDays(history, agg);
   return {
     agg, days, ch: challenges,
+    chronoMax: Math.max(0, ...Object.values(chrono)),
     weeks: goodWeeks(days),
     run: bestRun(days),
     goalDays: Object.values(agg.days).filter((d) => d.xp >= goal).length,
