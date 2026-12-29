@@ -1114,9 +1114,10 @@ function renderSyncCard() {
   }
   return `<div class="pg-card sync-card"><div class="h2">☁ Tes appareils · synchronisés</div>
     <p>Ton code : <b class="sy-code">${esc(s.code.toUpperCase())}</b><br>
-      <small>Sur un autre appareil : Progrès → Tes appareils → « J’ai déjà un code ». Garde-le pour toi : il donne accès à ta progression.</small></p>
+      <small>Pour un autre appareil : « Envoyer à un autre appareil », puis ouvre le lien reçu sur cet appareil. Il est relié sans rien taper. Envoie-le seulement à toi : il donne accès à ta progression.</small></p>
     <div class="sy-msg ${s.error ? 'err' : ''}" id="sy-msg">${s.running ? 'Synchronisation…' : s.error ? esc(s.error) : when ? 'Dernière synchro : ' + when : ''}</div>
-    <div class="sync-actions"><button class="btn" id="sy-now">Synchroniser maintenant</button>
+    <div class="sync-actions"><button class="btn primary" id="sy-send">📲 Envoyer à un autre appareil</button>
+      <button class="btn" id="sy-now">Synchroniser maintenant</button>
       <button class="btn ghost" id="sy-forget">Ne plus synchroniser cet appareil</button></div></div>`;
 }
 
@@ -1128,6 +1129,15 @@ function bindSync() {
     e.preventDefault();
     msg('Recherche de ta progression…');
     try { await sync.join($('#sy-code').value, refresh); toast('Appareil relié : progression réunie'); refresh(); } catch (err) { msg(err.message); }
+  };
+  if ($('#sy-send')) $('#sy-send').onclick = async () => {
+    const url = location.origin + '/#/relier/' + sync.status().code;
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Piano Lab', text: 'Ouvre ce lien sur ton autre appareil pour y retrouver ta progression Piano Lab :', url }); } catch (e) { /* partage annulé */ }
+    } else {
+      try { await navigator.clipboard.writeText(url); toast('Lien copié : colle-le dans un message à toi-même'); }
+      catch (e) { prompt('Copie ce lien et ouvre-le sur ton autre appareil :', url); }
+    }
   };
   if ($('#sy-now')) $('#sy-now').onclick = async () => { msg('Synchronisation…'); await sync.syncNow(refresh); refresh(); };
   if ($('#sy-forget')) $('#sy-forget').onclick = () => {
@@ -2228,7 +2238,23 @@ function showMemo() {
   draw();
 }
 
+/** Lien reçu d'un autre appareil (#/relier/code) : relie cet appareil sans rien taper. */
+async function linkDevice(code) {
+  history.replaceState(null, '', '/#/'); // le code ne reste pas dans l'adresse
+  store.settings().tab = 'progres';
+  store.save();
+  showLibrary();
+  const cur = sync.status().code;
+  if (cur && cur === sync.cleanCode(code)) { toast('Cet appareil est déjà relié'); return; }
+  if (cur && !confirm('Cet appareil est relié à un autre code. Le remplacer par celui du lien ? Ta progression d’ici sera réunie avec l’autre.')) return;
+  const refresh = () => { if (state.view === 'library') showLibrary(); };
+  try { await sync.join(code, refresh); toast('Appareil relié : progression réunie ✓'); } catch (err) { toast(err.message); }
+  refresh();
+}
+
 function route() {
+  const lk = location.hash.match(/^#\/relier\/([\w-]+)/);
+  if (lk) { linkDevice(lk[1]); return; }
   if (location.hash === '#/memo') { showMemo(); return; }
   if (location.hash === '#/seance') { openDrills(); return; }
   const m = location.hash.match(/^#\/morceau\/([\w-]+)/);
