@@ -11,6 +11,7 @@ import { EXAMPLES } from './examples.js';
 import * as D from './drills.js';
 import * as P from './path.js';
 import * as C from './challenges.js';
+import { memoEntries, searchMemo } from './memo.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const app = $('#app');
@@ -191,21 +192,8 @@ function showLibrary() {
     </div>`;
   }).join('');
 
-  app.innerHTML = `<div class="library">
-    <div class="lib-head">
-      <div>
-        <div class="brand">Piano <em>Lab</em></div>
-        <div class="tagline">Joue ce que tu entends. Comprends ce que tu joues.</div>
-      </div>
-      <div class="lib-tools">
-        <span class="midi-dot"></span>
-        <button class="btn small" id="b-notation">${fr() ? 'Do Ré Mi' : 'C D E'}</button>
-        <button class="btn small" id="b-pedal">Ajout : ${pedalOpt()[2].toLowerCase()}</button>
-        <button class="btn small" id="b-export">Sauvegarder</button>
-        <label class="btn small">Restaurer<input type="file" accept="application/json" id="b-import" hidden></label>
-      </div>
-    </div>
-    <form class="new-song finder" id="new-song">
+  const tab = TABS.some((t) => t[0] === store.settings().tab) ? store.settings().tab : 'today';
+  const songsTab = `<form class="new-song finder" id="new-song">
       <input id="yt-link" type="search" enterkeyhint="search" placeholder="Cherche un morceau, ou colle un lien YouTube" autocomplete="off">
       <button class="btn primary">Chercher</button>
       <button type="button" class="btn" id="b-blank" title="Un morceau sans vidéo, pour explorer librement">Partir de zéro</button>
@@ -215,16 +203,39 @@ function showLibrary() {
       <div>
         <div class="h2">Mes morceaux</div>
         ${cards || `<div class="empty">Aucun morceau pour l’instant.<br>Cherche une vidéo que tu veux apprendre : tu joueras les accords en l’écoutant, et l’appli les notera pour toi.</div>`}
-        ${renderChallengesCard()}
         ${renderExamples()}
       </div>
-      <div>${renderSessionCard()}${renderForms()}</div>
+      <div>${renderForms()}</div>
+    </div>`;
+  const body = tab === 'today' ? renderToday() : tab === 'learn' ? renderPathCard()
+    : tab === 'defis' ? renderChallengesCard() : songsTab;
+
+  app.innerHTML = `<div class="library">
+    <div class="lib-head">
+      <div class="brand">Piano <em>Lab</em></div>
+      <nav class="tabs" role="tablist">${TABS.map(([id, label]) => `<button class="tab ${id === tab ? 'on' : ''}" data-tab="${id}" role="tab">${label}</button>`).join('')}</nav>
+      <div class="lib-tools">
+        <span class="midi-dot"></span>
+        <button class="btn small ghost" id="b-memo" title="Mémo : la théorie de rappel">📖 Mémo</button>
+        <button class="btn small ghost" id="b-settings" aria-label="Réglages">⚙</button>
+      </div>
+      <div class="settings-pop" id="settings-pop" hidden>
+        <button class="btn small" id="b-notation">Notes : ${fr() ? 'Do Ré Mi' : 'C D E'}</button>
+        <button class="btn small" id="b-pedal">Ajout : ${pedalOpt()[2].toLowerCase()}</button>
+        <button class="btn small" id="b-export">Sauvegarder</button>
+        <label class="btn small">Restaurer<input type="file" accept="application/json" id="b-import" hidden></label>
+      </div>
     </div>
+    <div class="tab-body tab-${tab}">${body}</div>
   </div>`;
 
+  app.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { store.settings().tab = b.dataset.tab; store.save(); showLibrary(); }; });
+  $('#b-memo').onclick = () => { location.hash = '#/memo'; };
+  $('#b-settings').onclick = () => { const p = $('#settings-pop'); p.hidden = !p.hidden; };
+  bindToday();
   renderMidiDot($('.midi-dot'));
-  bindFinder($('#new-song'), $('#lib-results'), (v) => studyVideo(v.id, v.title));
-  $('#b-blank').onclick = () => {
+  if ($('#new-song')) bindFinder($('#new-song'), $('#lib-results'), (v) => studyVideo(v.id, v.title));
+  if ($('#b-blank')) $('#b-blank').onclick = () => {
     const d = new Date();
     const song = store.addSong({ title: 'Exploration du ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }), free: true });
     location.hash = '#/morceau/' + song.id;
@@ -939,6 +950,44 @@ const defOf = (id) => (id === 'releve' ? RELEVE : D.drillById(id) || P.stepById(
 const isStep = (def) => !!(def && P.stepById(def.id));
 const planKey = (x) => x.id + (x.inv ? P.INV : '');
 
+const TABS = [['today', 'Aujourd’hui'], ['learn', 'Parcours'], ['defis', 'Défis morceaux'], ['songs', 'Mes morceaux']];
+
+/** L'accueil : une seule chose à faire (la séance), et deux suggestions. */
+function renderToday() {
+  const prog = store.pathProgress();
+  const cur = P.currentStep(prog);
+  const doneSteps = P.STEPS.filter((s) => s.kind !== 'drills' && prog[s.id]?.validated).length;
+  const total = P.STEPS.filter((s) => s.kind !== 'drills').length;
+  const ch = C.SONGS.find((x) => !store.challenges()[x.id]?.synth) || C.SONGS[0];
+  const last = [...store.songs()].sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))[0];
+  return `<div class="today">
+    ${renderSessionCard()}
+    <div class="today-side">
+      <button class="today-card" data-go="learn"><span class="h2">Parcours</span>
+        <b>Étape ${cur.n} · ${esc(cur.title)}</b>
+        <span class="bar"><i style="width:${Math.round((100 * doneSteps) / total)}%"></i></span>
+        <small>${doneSteps} étape${doneSteps > 1 ? 's' : ''} validée${doneSteps > 1 ? 's' : ''} sur ${total}</small></button>
+      <button class="today-card" data-chal="${ch.id}" data-mode="synth"><span class="h2">Défi morceau</span>
+        <b>${esc(ch.title)}</b><small>Niveau ${ch.level} · retrouve ses accords à l’oreille</small></button>
+      ${last ? `<button class="today-card" data-open="${last.id}"><span class="h2">Reprendre</span><b>${esc(last.title)}</b>
+        <small>${allChords(last).length} accords relevés</small></button>`
+        : '<button class="today-card" data-go="songs"><span class="h2">Mes morceaux</span><b>Étudier une vidéo</b><small>Cherche un morceau et relève ses accords</small></button>'}
+    </div>
+  </div>`;
+}
+
+function bindToday() {
+  app.querySelectorAll('[data-go]').forEach((b) => { b.onclick = () => { store.settings().tab = b.dataset.go; store.save(); showLibrary(); }; });
+}
+
+const WEEK_GOAL = 4;
+/** Objectif de la semaine (4 jours sur 7) plutôt qu'une série qui casse au premier oubli. */
+function weekLine(h, n) {
+  const w = D.weekDays(h);
+  const goal = w >= WEEK_GOAL ? `Objectif de la semaine atteint : ${w} jours sur 7 ✓` : `Cette semaine : ${w} jour${w > 1 ? 's' : ''} sur ${WEEK_GOAL} visés`;
+  return goal + (n > 1 ? ` · ${n} jours d’affilée` : '');
+}
+
 function renderSessionCard() {
   const h = store.history();
   const n = D.streak(h);
@@ -946,6 +995,20 @@ function renderSessionCard() {
   const prog = store.pathProgress();
   const cur = P.currentStep(prog);
   const review = P.STEPS.some((s) => s.kind !== 'drills' && s.id !== cur.id && prog[s.id]?.validated);
+  return `<div class="session-card">
+    <div class="h2">Séance du jour · une dizaine de minutes</div>
+    <div class="session-title">${done ? 'Faite aujourd’hui ✓' : esc(cur.n + '. ' + cur.title)}</div>
+    <div class="session-sub">${review ? 'Une révision rapide d’une étape validée, puis ' : ''}${cur.kind === 'drills' ? 'les trois défis.' : 'l’étape ' + cur.n + ' : ' + esc(cur.goal.charAt(0).toLowerCase() + cur.goal.slice(1))}</div>
+    <div class="session-days" aria-label="14 derniers jours">${D.lastDays(h).map((d) => `<i class="${d.state}" title="${d.day}"></i>`).join('')}</div>
+    <div class="session-streak">${weekLine(h, n)}</div>
+    <div class="session-actions"><button class="btn primary" id="b-session">${done ? 'Refaire une séance' : 'Commencer'}</button></div>
+  </div>`;
+}
+
+/** Le parcours : la liste des étapes, chacune jouable seule, dans les deux sens. */
+function renderPathCard() {
+  const prog = store.pathProgress();
+  const cur = P.currentStep(prog);
   const steps = P.STEPS.map((s) => {
     const e = prog[s.id];
     const st = e?.validated ? 'ok' : s === cur ? 'cur' : '';
@@ -957,15 +1020,7 @@ function renderSessionCard() {
     return `<div class="path-row"><button class="path-step ${st}" data-step="${s.id}"><span class="ps-n">${st === 'ok' ? '✓' : s.n}</span>
       <span class="ps-t">${esc(s.title)}${meta ? `<small>${esc(meta)}</small>` : ''}</span></button>${inv}</div>`;
   }).join('');
-  return `<div class="session-card">
-    <div class="h2">Séance du jour</div>
-    <div class="session-title">${done ? 'Faite aujourd’hui ✓' : esc(cur.n + '. ' + cur.title)}</div>
-    <div class="session-sub">${review ? 'Une révision rapide d’une étape validée, puis ' : ''}${cur.kind === 'drills' ? 'les trois défis.' : 'l’étape ' + cur.n + ' : ' + esc(cur.goal.charAt(0).toLowerCase() + cur.goal.slice(1))}</div>
-    <div class="session-days" aria-label="14 derniers jours">${D.lastDays(h).map((d) => `<i class="${d.state}" title="${d.day}"></i>`).join('')}</div>
-    <div class="session-streak">${n ? `${n} jour${n > 1 ? 's' : ''} d’affilée` : 'Ta série commence aujourd’hui'}</div>
-    <div class="session-actions"><button class="btn primary" id="b-session">${done ? 'Refaire une séance' : 'Commencer'}</button></div>
-  </div>
-  <div class="path-card">
+  return `<div class="path-card">
     <div class="h2">Le parcours</div>
     <div class="path-sub">Touche une étape pour la travailler seule. « ⇄ à l’envers » : l’appli joue, et c’est toi qui dis ce que c’est. Elle est validée quand tu réussis 8 exercices sur 10 du premier coup, sans indice.</div>
     <div class="path-steps">${steps}</div>
@@ -973,7 +1028,7 @@ function renderSessionCard() {
 }
 
 function bindSessionCard() {
-  $('#b-session').onclick = () => startDrills(P.sessionPlan(store.pathProgress()), false);
+  if ($('#b-session')) $('#b-session').onclick = () => startDrills(P.sessionPlan(store.pathProgress()), false);
   app.querySelectorAll('[data-inv]').forEach((b) => { b.onclick = () => startDrills([{ id: b.dataset.inv, inv: true }], true); });
   app.querySelectorAll('[data-step]').forEach((b) => {
     b.onclick = () => startDrills(b.dataset.step === 'defis' ? D.DRILLS.map((x) => ({ id: x.id })) : [{ id: b.dataset.step }], true);
@@ -1535,7 +1590,7 @@ function renderDrill() {
     const t = d.data.target;
     if (def.kind === 'chord') {
       body = `<div class="d-key">Joue cet accord</div><div class="d-big">${esc(d.data.big)}</div>
-        <div class="d-sub">${d.done ? notesIn(t, k) : 'Les trois ou quatre notes ensemble, dans l’ordre que tu veux.'}</div>`;
+        <div class="d-sub">${d.done ? notesIn(t, k) : ''}</div>`;
     }
     if (def.kind === 'degree') {
       body = `<div class="d-key">En ${kn}, joue l’accord</div>
@@ -1589,12 +1644,12 @@ function renderDrill() {
        <button class="btn" data-da="hint">💡 Indice</button>
        <button class="btn ghost" data-da="skip">Voir la réponse</button>
        ${step ? '<button class="btn ghost" data-da="lesson">📖 Leçon</button>' : ''}`;
-  $('#d-card').innerHTML = `<div class="d-intro"><b>Consigne :</b> ${esc(d.inv ? P.REVERSE_TASK[def.kind] : step ? def.task : def.intro)}</div>${body}
+  $('#d-card').innerHTML = `<div class="d-intro ${d.round >= 2 && !d.showTask ? 'short' : ''}" data-da="task" title="Toucher pour lire la consigne en entier"><b>Consigne :</b> ${esc(d.inv ? P.REVERSE_TASK[def.kind] : step ? def.task : def.intro)}</div>${body}
     <div class="d-msg ${d.done ? 'ok' : ''}">${d.msg || ''}</div>
     <div class="d-actions">${actions}</div>
     <div class="d-foot">${d.done ? (d.def.kind === 'scale' && !d.inv ? 'Rejoue-la autant de fois que tu veux. Pour passer : pédale, Suivant, ou garde une touche enfoncée une seconde et demie.' : d.auto ? 'Du premier coup : on passe à la suite…' : 'Pour continuer : touche Suivant, la pédale, ou joue directement la suite.') : hearable ? 'Pédale : réécouter' : ''}</div>`;
   $('#d-card').querySelectorAll('[data-da]').forEach((b) => {
-    b.onclick = () => ({ next: nextRound, hear: drillSound, hint: drillHint, skip: drillSkip, lesson: openLesson })[b.dataset.da]();
+    b.onclick = () => ({ next: nextRound, hear: drillSound, hint: drillHint, skip: drillSkip, lesson: openLesson, task: () => { d.showTask = !d.showTask; renderDrill(); } })[b.dataset.da]();
   });
   $('#d-card').querySelectorAll('[data-choice]').forEach((b) => { b.onclick = () => drillAnswer(b.dataset.choice); });
   renderKeys();
@@ -1666,15 +1721,16 @@ const RELEVE = { id: 'releve', kind: 'song', rounds: 1, title: 'Défi morceau', 
 
 function renderChallengesCard() {
   const done = store.challenges();
-  return `<div class="h2 chal-h">Défis morceaux</div>
+  const firstOpen = (C.SONGS.find((s) => !done[s.id]?.synth && !done[s.id]?.video) || C.SONGS[0]).level;
+  return `<div class="chal-wrap">
   <div class="chal-sub">Retrouve à l’oreille les accords d’un extrait connu. <b>🎹</b> : l’appli le joue au synthé, en boucle. <b>▶ vidéo</b> : tu l’écoutes sur la vraie vidéo.</div>
-  ${C.LEVELS.map((l) => `<div class="chal-level"><div class="chal-lt"><b>Niveau ${l.n} · ${esc(l.title)}</b><span>${esc(l.sub)}</span></div>
+  ${C.LEVELS.map((l) => { const all = C.SONGS.filter((s) => s.level === l.n); const got = all.filter((s) => done[s.id]?.synth || done[s.id]?.video).length; return `<details class="chal-level" ${l.n === firstOpen ? 'open' : ''}><summary class="chal-lt"><b>Niveau ${l.n} · ${esc(l.title)} <em>${got}/${all.length}</em></b><span>${esc(l.sub)}</span></summary>
     ${C.SONGS.filter((s) => s.level === l.n).map((s) => {
       const d = done[s.id] || {};
       return `<div class="chal-row"><span class="chal-t">${esc(s.title)} <small>${esc(s.artist)}</small></span>
         <button class="btn small ${d.synth ? 'okb' : ''}" data-chal="${s.id}" data-mode="synth" title="L’appli joue la boucle au synthé">🎹${d.synth ? ' ✓' : ''}</button>
         ${s.video ? `<button class="btn small ${d.video ? 'okb' : ''}" data-chal="${s.id}" data-mode="video" title="Sur la vraie vidéo">▶ vidéo${d.video ? ' ✓' : ''}</button>` : '<span class="chal-none"></span>'}</div>`;
-    }).join('')}</div>`).join('')}`;
+    }).join('')}</details>`; }).join('')}</div>`;
 }
 
 function bindChallenges() {
@@ -1902,7 +1958,35 @@ function challengePedal() {
 
 // ───────────────────────────────────────────── démarrage
 
+// ───────────────────────────────────────────── mémo
+
+function showMemo() {
+  leaveSong();
+  state.drill = null;
+  state.view = 'memo';
+  const all = memoEntries(fr());
+  app.innerHTML = `<div class="library memo">
+    <div class="lib-head">
+      <button class="btn ghost icon-btn" id="m-back" aria-label="Retour">←</button>
+      <div class="brand">Mémo</div>
+      <input id="m-q" type="search" placeholder="Chercher : relative, maj7, cadence, Si♭…" autocomplete="off" enterkeyhint="search">
+    </div>
+    <div class="memo-list" id="m-list"></div>
+  </div>`;
+  const draw = () => {
+    const q = $('#m-q').value;
+    const hits = searchMemo(all, q);
+    $('#m-list').innerHTML = hits.length ? hits.map((e) => `<details class="memo-card ${e.lesson ? 'lesson' : ''}" ${q.trim() && hits.length <= 3 ? 'open' : ''}>
+      <summary>${esc(e.title)}</summary><div class="memo-body">${e.html}</div></details>`).join('')
+      : `<div class="empty">Rien trouvé pour « ${esc(q)} ».</div>`;
+  };
+  $('#m-q').oninput = draw;
+  $('#m-back').onclick = () => { location.hash = '#/'; };
+  draw();
+}
+
 function route() {
+  if (location.hash === '#/memo') { showMemo(); return; }
   if (location.hash === '#/seance') { openDrills(); return; }
   const m = location.hash.match(/^#\/morceau\/([\w-]+)/);
   if (m && store.getSong(m[1])) openSong(m[1]);

@@ -144,6 +144,15 @@ export function streak(history, today = new Date()) {
   return n;
 }
 
+/** Jours joués sur les 7 derniers (aujourd'hui compris) : l'objectif est hebdomadaire, un jour manqué n'efface rien. */
+export function weekDays(history, today = new Date()) {
+  const days = new Set(history.map((h) => h.day));
+  const d = new Date(today);
+  let n = 0;
+  for (let i = 0; i < 7; i++) { if (days.has(dayOf(d))) n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
 /** Les 14 derniers jours : 'full' (séance finie), 'some' (un défi au moins), '' (rien). */
 export function lastDays(history, today = new Date(), n = 14) {
   const by = new Map();

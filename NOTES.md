@@ -114,3 +114,12 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 - Accord accepté s'il a la bonne fondamentale et la bonne couleur (Am7 vaut Am) ; les accords de 7e sont exigés tels quels.
 - Indices : tonalité → degré → nom → touches. Réussite : grille avec degrés, « Ajouter à mes morceaux ».
 - Réussites dans `data.challenges` (sauvegarde incluse).
+
+## Accueil en onglets et mémo (audit du 29/12/2026)
+
+- Accueil : 4 onglets (Aujourd'hui, Parcours, Défis morceaux, Mes morceaux), onglet retenu dans `settings.tab`.
+  « Aujourd'hui » = une seule action principale (la séance) + 3 cartes (parcours, défi suivant, reprendre).
+- Réglages (notation, pédale, sauvegarde) derrière ⚙. Mémo (js/memo.js, route `#/memo`) : fiches de théorie
+  calculées + leçons du parcours, recherche sans accents ; volontairement discret (bouton « 📖 Mémo »).
+- Régularité : objectif de 4 jours sur 7 (`weekDays`) plutôt qu'une série qui casse au premier oubli.
+- Consigne réduite à une ligne à partir du 3e exercice (toucher pour la relire).
