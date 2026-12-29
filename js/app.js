@@ -1179,7 +1179,7 @@ function nextRound() {
     if (d.data.source) showKeys(d.data.source.midis);
     renderDrill();
     if (d.data.source) drillSound();
-    if (def.kind === 'ear' || d.inv) drillSound();
+    if (def.kind === 'ear' || d.inv || (def.kind === 'scale' && d.data.sound)) drillSound();
     return;
   }
   if (id === 'tension') { d.data = D.tensionRound(); showKeys(d.data.domMidis, d.data.dom, d.data.key); }
@@ -1206,6 +1206,7 @@ function drillSound() {
   if (isStep(d.def)) {
     if (k === 'ear') seq(d.data.sound);
     else if (k === 'chain' || k === 'degseq') seq(d.data.midis.map((m) => ({ midis: m, dur: 1.1 })));
+    else if (k === 'scale' && d.data.sound) seq(d.data.sound);
     else if (k === 'scale') seq((d.data.source && !d.done ? d.data.source.midis : d.data.midis).map((n) => ({ midis: [n], dur: d.data.source ? 0.5 : 0.35 })));
     else playChord(d.data.midis, 2);
     return;
@@ -1253,7 +1254,7 @@ function drillNotes(kind) {
           d.tries++;
           const len = d.data.pcs.length;
           d.msg = d.step === 0
-            ? (def.id === 'relatives' ? 'Ce n’est pas la tonique de cette gamme. Relative : 3 demi-tons sous la tonique majeure, ou au-dessus de la tonique mineure. Homonyme : la même tonique.'
+            ? (def.id === 'basse' ? 'Pas cette note. Écoute le premier accord : sa note la plus grave. Bloqué ? L’indice joue la basse seule.' : def.id === 'relatives' ? 'Ce n’est pas la tonique de cette gamme. Relative : 3 demi-tons sous la tonique majeure, ou au-dessus de la tonique mineure. Homonyme : la même tonique.'
               : def.id === 'transposer' ? `Pas cette note : la mélodie commence sur le degré ${d.data.source.degrees[0]} de ${esc(T.keyName(d.data.key, fr()))}.`
               : `Commence par la tonique, <b>${esc(d.data.names[0])}</b>.`)
             : `<b>${esc(T.spell(n, d.data.key, fr()))}</b> n’est pas la note suivante. Tu en es à la note ${d.step + 1} sur ${len}, juste après <b>${esc(d.data.names[d.step - 1])}</b>.`;
@@ -1281,6 +1282,15 @@ function drillNotes(kind) {
         renderDrill();
         return;
       }
+    } else if (d.data.notePc !== undefined) {
+      if (kind !== 'on') return;
+      for (const n of fresh) {
+        if (T.pc(n) === d.data.notePc) { drillSuccess(); return; }
+        d.tries++;
+        d.msg = `<b>${esc(T.spell(n, d.data.key, fr()))}</b> : ce n’est pas la note. Garde la tonique en tête : la note est-elle au-dessus ou en dessous ?`;
+      }
+      renderDrill();
+      return;
     } else if (armed && P.checkChord(held, d.data)) { drillSuccess(); return; }
     if (def.kind === 'ear') return; // il cherche au clavier : on ne commente pas
   } else if (id === 'tour') {
@@ -1383,7 +1393,7 @@ function drillAnswer(choice) {
   if (choice === d.data.answer) { drillSuccess(); return; }
   d.tries++;
   d.wrong.push(choice);
-  d.msg = d.inv ? REVERSE_WRONG[d.def.kind] : d.def.id === 'oreille'
+  d.msg = d.inv ? REVERSE_WRONG[d.def.kind] : d.def.id === 'melodie' ? 'Non. Garde la tonique en tête (le premier accord) : la note est-elle au-dessus ou en dessous ? Proche ou loin ?' : d.def.id === 'oreille'
     ? 'Non. Réécoute la note du milieu : haute et lumineuse = majeur, plus basse et sombre = mineur.'
     : 'Non. Réécoute et compare avec la maison, le premier accord joué.';
   renderDrill();
@@ -1423,7 +1433,12 @@ function drillSuccess(res = {}) {
     if (def.kind === 'scale') d.msg = `✓ ${esc(d.data.answerName || d.data.big)} : ${esc(d.data.names.join(' '))}${d.data.why ? ' — ' + esc(d.data.why) : ''}.`;
     if (def.kind === 'chain') d.msg = `✓ ${esc(d.data.title)} en ${esc(T.keyName(k, fr()))}, sans sauter.`;
     if (def.kind === 'degseq') d.msg = `✓ ${esc(d.data.romans.join(' – '))} en ${esc(T.keyName(k, fr()))} : ${d.data.chords.map((c) => nmIn(c, k)).join(' – ')}.${d.data.second ? '' : ' Même suite, autre tonalité ensuite.'}`;
-    if (def.kind === 'ear') {
+    if (def.kind === 'ear' && d.data.notePc !== undefined) {
+      d.msg = `✓ Degré <b>${d.data.degree}</b> : ${esc(d.data.name)}. Écoute-la revenir vers la tonique.`;
+      showKeys([d.data.note]);
+      if (state.stop) state.stop();
+      state.stop = playSequence(d.data.resolve, null, () => { state.stop = null; });
+    } else if (def.kind === 'ear') {
       const lab = d.data.choices.find((c) => c.id === d.data.answer).label;
       d.msg = `✓ ${esc(lab)} : ${nmIn(t, k)}.`;
       showKeys(d.data.midis, t, k);
@@ -1467,7 +1482,7 @@ function drillHint() {
           + esc(QUALITY_HELP[t.quality] || '');
       } else { showKeys(d.data.midis, t, k); d.msg = `Toutes les notes sont allumées : ${notesIn(t, k)}.`; }
     }
-    if (def.kind === 'scale') {
+    if (def.kind === 'scale' && def.id !== 'basse') {
       showKeys([d.data.midis[d.step]]);
       d.msg = `Note suivante : <b>${esc(d.data.names[d.step])}</b> (allumée).`;
     }
@@ -1480,7 +1495,15 @@ function drillHint() {
       if (d.hint === 1) d.msg = `La boussole montre les accords de ${esc(T.keyName(k, fr()))}. Le ${esc(d.data.romans[d.step])}, c’est ${nmIn(c, k)}.`;
       else { showKeys(d.data.midis[d.step], c, k); d.msg = `Les notes de ${nmIn(c, k)} sont allumées.`; }
     }
-    if (def.kind === 'ear') {
+    if (def.id === 'melodie') {
+      drillSound();
+      if (d.hint >= 2) showKeys([60 + T.pc(k.tonic - 60)]);
+      d.msg = d.hint >= 2 ? 'La tonique est allumée : joue-la, puis cherche la note en montant ou en descendant dans la gamme.'
+        : 'Chante intérieurement la tonique, puis compare : 3 et 5 sonnent stables, 7 tire vers le haut, 4 veut descendre, 2 et 6 sont « en passage ».';
+    } else if (def.id === 'basse') {
+      if (d.hint === 1) { if (state.stop) state.stop(); state.stop = playSequence(d.data.bassOnly, null, () => { state.stop = null; }); d.msg = 'La basse seule, doublée à l’octave. Retrouve-la note par note.'; }
+      else { showKeys([d.data.midis[d.step]]); d.msg = `Note suivante : <b>${esc(d.data.names[d.step])}</b> (allumée).`; }
+    } else if (def.kind === 'ear') {
       drillSound();
       d.msg = def.id === 'oreille'
         ? 'Écoute la note du milieu de l’arpège : haute et lumineuse = majeur, plus basse et sombre = mineur.'
@@ -1524,6 +1547,14 @@ function drillSkip() {
       d.msg = 'Écoute la suite, puis passe à la suivante.';
     } else {
       showKeys(d.data.midis, t, k); playChord(d.data.midis, 2);
+      if (d.data.notePc !== undefined) {
+        showKeys([d.data.note]);
+        if (state.stop) state.stop();
+        state.stop = playSequence(d.data.resolve, null, () => { state.stop = null; });
+        d.msg = `La réponse : degré <b>${d.data.degree}</b>, ${esc(d.data.name)}.`;
+        renderDrill(); renderKeys();
+        return;
+      }
       const lab = def.kind === 'ear' ? d.data.choices.find((c) => c.id === d.data.answer).label + ' : ' : def.kind === 'degree' ? `Le ${esc(d.data.roman)}, c’est ` : '';
       d.msg = `La réponse : ${esc(lab)}${nmIn(t, k)} (${notesIn(t, k)}).`;
     }
@@ -1598,15 +1629,15 @@ function renderDrill() {
         <div class="d-sub">${d.done ? notesIn(t, k) : 'Compte les notes de la gamme depuis la tonique (I = la tonique), puis empile une note sur deux. Bloqué ? L’indice éclaire la tonalité sur la boussole.'}</div>`;
     }
     if (def.kind === 'scale') {
-      const head = def.id === 'transposer' ? 'Rejoue la mélodie, note par note' : def.id === 'relatives' ? 'Trouve la gamme, puis joue-la en montant' : 'Joue en montant, note par note';
+      const head = def.id === 'basse' ? 'Écoute, puis joue la basse' : def.id === 'transposer' ? 'Rejoue la mélodie, note par note' : def.id === 'relatives' ? 'Trouve la gamme, puis joue-la en montant' : 'Joue en montant, note par note';
       body = `<div class="d-key">${head}</div><div class="d-big">${esc(d.data.big)}${d.done && d.data.answerName && def.id === 'relatives' ? ` <span class="d-arrow">= ${esc(d.data.answerName)}</span>` : ''}</div>
         <div class="d-chips">${d.data.names.map((x, i) => `<span class="d-chip ${i < d.step ? 'ok' : i === d.step && !d.done ? 'cur' : ''}"><b>${i < d.step || d.done ? esc(x) : '?'}</b><i>${i + 1}</i></span>`).join('')}</div>
         <div class="d-sub">${esc(d.data.sub || 'De la tonique jusqu’à la tonique suivante : 8 notes.')}</div>`;
     }
     if (def.kind === 'ear') {
-      const head = def.id === 'oreille' ? 'Écoute cet accord' : `En ${kn}. La maison (I), c’est ${nm({ root: k.tonic, quality: 'maj', bass: k.tonic })}`;
+      const head = def.id === 'oreille' ? 'Écoute cet accord' : def.id === 'melodie' ? `En ${kn}. La tonique (1), c’est ${esc(T.spell(k.tonic, k, fr()))}` : `En ${kn}. La maison (I), c’est ${nm({ root: k.tonic, quality: 'maj', bass: k.tonic })}`;
       body = `<div class="d-key">${head}</div>
-        <div class="d-big">${d.done ? nm(t) : '?'}</div>
+        <div class="d-big">${d.done ? (d.data.notePc !== undefined ? `${d.data.degree} <span class="d-arrow">${esc(d.data.name)}</span>` : nm(t)) : '?'}</div>
         <div class="d-choices">${d.data.choices.map((c) => `<button class="btn choice ${d.done && c.id === d.data.answer ? 'right' : d.wrong.includes(c.id) ? 'wrong' : ''}" data-choice="${c.id}" ${d.done || d.wrong.includes(c.id) ? 'disabled' : ''}>${esc(c.label)}</button>`).join('')}</div>`;
     }
     if (def.kind === 'degseq') {

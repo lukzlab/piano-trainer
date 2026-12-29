@@ -133,7 +133,18 @@ export const STEPS = [
     example: () => [chord(7, 'maj'), chord(9, 'm'), chord(5, 'maj')],
   },
   {
-    id: 'fonctions', n: 9, kind: 'ear', rounds: 10, title: 'Maison, départ, tension (I, IV, V)',
+    id: 'melodie', n: 9, kind: 'ear', rounds: 10, title: 'Les notes de la mélodie, en degrés',
+    goal: 'Entendre le rôle d’une note dans la tonalité : la base pour retrouver une mélodie et improviser.',
+    task: 'L’appli pose la tonalité (accords), puis joue une note. Retrouve-la au clavier, ou touche son degré (1 = la tonique). Après la réponse, la note retourne vers la tonique.',
+    lesson: [
+      'Une note n’a pas de « couleur » seule : c’est sa place dans la tonalité qui compte. Le <b>1</b> (la tonique) sonne posé, le <b>5</b> stable mais ouvert, le <b>3</b> donne la couleur majeure, le <b>7</b> tire fort vers le 1, le <b>4</b> veut descendre sur le 3.',
+      'Méthode : garde la tonique dans l’oreille (chante-la intérieurement), puis demande-toi si la note est proche, au-dessus ou en dessous.',
+      'On commence avec 1, 3 et 5. Les autres degrés arrivent au fil des séances.',
+    ],
+    example: () => ({ scale: { tonic: 0, offs: [0, 4, 7, 4, 0, 11, 12, 5, 4] } }),
+  },
+  {
+    id: 'fonctions', n: 10, kind: 'ear', rounds: 10, title: 'Maison, départ, tension (I, IV, V)',
     goal: 'Reconnaître à l’oreille le rôle des trois accords principaux.',
     task: 'L’appli joue l’accord de la tonalité (la maison), puis un accord mystère. Touche son rôle : I, IV ou V.',
     lesson: [
@@ -146,7 +157,7 @@ export const STEPS = [
     example: () => [chord(0, 'maj'), chord(5, 'maj'), chord(7, 'maj'), chord(0, 'maj')],
   },
   {
-    id: 'quatre', n: 10, kind: 'ear', rounds: 10, title: 'Les quatre accords de la pop (+ vi)',
+    id: 'quatre', n: 11, kind: 'ear', rounds: 10, title: 'Les quatre accords de la pop (+ vi)',
     goal: 'Reconnaître I, IV, V et vi : de quoi relever des centaines de chansons.',
     task: 'L’appli joue la maison (I), puis un accord mystère. Touche son degré : I, IV, V ou vi.',
     lesson: [
@@ -156,7 +167,18 @@ export const STEPS = [
     example: () => [chord(0, 'maj'), chord(7, 'maj'), chord(9, 'm'), chord(5, 'maj')],
   },
   {
-    id: 'septiemes', n: 11, kind: 'chord', rounds: 10, title: 'Les accords de 7e',
+    id: 'basse', n: 12, kind: 'scale', rounds: 6, title: 'Entendre la basse',
+    goal: 'Retrouver la ligne de basse d’une suite d’accords : le premier pas pour relever un morceau.',
+    task: 'L’appli joue une suite d’accords. Joue sa basse, note par note et dans l’ordre (la note la plus grave de chaque accord), à n’importe quelle hauteur.',
+    lesson: [
+      'Pour relever un morceau, on commence presque toujours par <b>la basse</b> : c’est la note la plus grave, souvent la fondamentale de l’accord.',
+      'Une fois la basse trouvée, il reste seulement à savoir si l’accord est majeur ou mineur, et le plus souvent la gamme le dit déjà (I, IV, V majeurs ; ii, iii, vi mineurs).',
+      'Plus loin, la basse peut être une autre note de l’accord (C/E : Do avec Mi à la basse) : elle descend alors souvent note par note.',
+    ],
+    example: () => [chord(0, 'maj'), chord(7, 'maj', 11), chord(9, 'm'), chord(5, 'maj')],
+  },
+  {
+    id: 'septiemes', n: 13, kind: 'chord', rounds: 10, title: 'Les accords de 7e',
     goal: 'Construire maj7, 7 et m7 sur n’importe quelle note.',
     task: 'L’appli affiche le nom d’un accord de 7e. Joue ses notes ensemble. La quinte peut manquer, mais la tierce et la 7e doivent y être.',
     lesson: [
@@ -168,7 +190,7 @@ export const STEPS = [
     example: () => [chord(0, 'M7'), chord(0, '7'), chord(0, 'm7')],
   },
   {
-    id: 'mineur', n: 12, kind: 'degree', rounds: 10, title: 'Les accords d’une gamme mineure',
+    id: 'mineur', n: 14, kind: 'degree', rounds: 10, title: 'Les accords d’une gamme mineure',
     goal: 'Construire les accords d’un morceau en mineur, et comprendre pourquoi le V est majeur.',
     task: 'L’appli donne une tonalité mineure et un chiffre romain. Joue l’accord correspondant.',
     lesson: [
@@ -179,7 +201,7 @@ export const STEPS = [
     example: () => [chord(9, 'm'), chord(2, 'm'), chord(4, '7'), chord(9, 'm')],
   },
   {
-    id: 'enchainer', n: 13, kind: 'chain', rounds: 4, title: 'Enchaîner sans sauter (renversements)',
+    id: 'enchainer', n: 15, kind: 'chain', rounds: 4, title: 'Enchaîner sans sauter (renversements)',
     goal: 'Passer d’un accord à l’autre en bougeant la main le moins possible.',
     task: 'Joue les accords dans l’ordre. Un accord n’est validé que si ta main droite ne saute pas : chaque note bouge de 2 demi-tons au plus, ou reste en place.',
     lesson: [
@@ -190,7 +212,7 @@ export const STEPS = [
     example: () => ({ chain: [chord(0, 'maj'), chord(5, 'maj'), chord(7, 'maj'), chord(0, 'maj')] }),
   },
   {
-    id: 'defis', n: 14, kind: 'drills', rounds: 0, title: 'Les défis : tension, transposition, oreille',
+    id: 'defis', n: 16, kind: 'drills', rounds: 0, title: 'Les défis : tension, transposition, oreille',
     goal: 'Mélanger tout ce qui précède, sur de vraies situations de morceaux.',
     task: '',
     lesson: [],
@@ -297,7 +319,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
       };
     });
   }
-  if (step.kind === 'scale') {
+  if (step.id === 'mineures') {
     return fresh(() => {
       const harmonic = rng() < 0.5;
       const key = { tonic: pick(pool(MINOR_ORDER, s), rng), mode: 'minor' };
@@ -307,6 +329,42 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
       return {
         sig: key.tonic + '' + harmonic, key, harmonic, pcs, midis: offs.map((o) => base + o),
         names: pcs.map((p) => spell(p, key, fr)), big: keyName(key, fr) + (harmonic ? ' harmonique' : ' naturelle'),
+      };
+    });
+  }
+  if (step.id === 'melodie') {
+    const degs = s >= 2 ? [0, 1, 2, 3, 4, 5, 6] : s >= 1 ? [0, 1, 2, 3, 4] : [0, 2, 4];
+    return fresh(() => {
+      const dg = pick(degs, rng);
+      const base = 60 + pc(ctx.key.tonic - 60); // tonique entre Do4 et Si4
+      const note = base + MAJOR[dg];
+      // retour vers la tonique, note par note (vers le bas jusqu'au 4, vers le haut à partir du 5)
+      const path = dg <= 3 ? MAJOR.slice(0, dg + 1).reverse() : MAJOR.slice(dg, 8);
+      return {
+        sig: dg, key: ctx.key, notePc: pc(note), note, answer: String(dg + 1), degree: dg + 1,
+        name: spell(note, ctx.key, fr),
+        choices: degs.map((x) => ({ id: String(x + 1), label: x === 0 ? '1 · tonique' : String(x + 1) })),
+        sound: [{ midis: ctx.cadence[0], dur: 1.1 }, { midis: [], dur: 0.35 }, { midis: [note], dur: 1.4 }],
+        resolve: path.map((o) => ({ midis: [base + o], dur: 0.38 })),
+      };
+    });
+  }
+  if (step.id === 'basse') {
+    return fresh(() => {
+      const list = s >= 2 ? [...BASS_SUITES, ...BASS_INVERSIONS] : BASS_SUITES;
+      const suite = pick(list, rng);
+      const key = { tonic: pick(pool(MAJOR_ORDER, s), rng), mode: 'major' };
+      const chords = suite.map(([o, q, b = o]) => chord(key.tonic + o, q, key.tonic + b));
+      const midis = voiceAll(chords);
+      const pcs = chords.map((c) => c.bass);
+      const base = 45 + pc(key.tonic - 45);
+      const bassMidis = suite.map(([o, , b = o]) => base + b);
+      return {
+        sig: suite.map((x) => x.join()).join() + key.tonic, key, wheelKey: key, pcs, midis: bassMidis, chords,
+        names: pcs.map((p) => spell(p, key, fr)), big: 'Trouve la basse', answerName: 'La basse',
+        why: 'degrés ' + suite.map(([o, , b = o]) => MAJOR.indexOf(b) + 1).join(' – '),
+        sub: `En ${keyName(key, fr)}. Joue la note la plus grave de chaque accord, dans l’ordre.`,
+        sound: midis.map((m) => ({ midis: m, dur: 1.2 })), bassOnly: bassMidis.map((m) => ({ midis: [m, m + 12], dur: 0.9 })),
       };
     });
   }
@@ -381,6 +439,18 @@ const MAJOR = [0, 2, 4, 5, 7, 9, 11, 12];
 const NAT_MINOR = [0, 2, 3, 5, 7, 8, 10, 12];
 // petites mélodies, en degrés de la gamme majeure (0 = tonique)
 const MOTIFS = [[0, 1, 2, 4], [4, 3, 2, 1, 0], [0, 2, 4, 2, 0], [0, 1, 2, 3, 4], [2, 1, 0, 1, 2], [4, 5, 4, 2, 0], [0, 4, 5, 4], [0, 2, 1, 3, 2, 4]];
+
+// suites pour la basse : [décalage, qualité, basse si différente]
+const BASS_SUITES = [
+  [[0, 'maj'], [7, 'maj'], [9, 'm'], [5, 'maj']], [[0, 'maj'], [5, 'maj'], [7, 'maj'], [0, 'maj']], [[9, 'm'], [5, 'maj'], [0, 'maj'], [7, 'maj']],
+  [[0, 'maj'], [9, 'm'], [5, 'maj'], [7, 'maj']], [[2, 'm'], [7, 'maj'], [0, 'maj']], [[0, 'maj'], [4, 'm'], [5, 'maj'], [7, 'maj']],
+];
+const BASS_INVERSIONS = [
+  [[0, 'maj'], [7, 'maj', 11], [9, 'm'], [5, 'maj']], // la basse descend : 1 7 6 4
+  [[0, 'maj'], [0, 'maj', 4], [5, 'maj'], [7, 'maj']], // 1 3 4 5
+  [[9, 'm'], [7, 'maj'], [5, 'maj'], [4, 'maj']], // 6 5 4 3, avec un III majeur
+  [[5, 'maj'], [0, 'maj', 4], [2, 'm'], [0, 'maj']], // 4 3 2 1
+];
 
 function scaleData(key, offs, fr) {
   const pcs = offs.map((o) => pc(key.tonic + o));

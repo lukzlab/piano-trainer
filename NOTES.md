@@ -123,3 +123,8 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
   calculées + leçons du parcours, recherche sans accents ; volontairement discret (bouton « 📖 Mémo »).
 - Régularité : objectif de 4 jours sur 7 (`weekDays`) plutôt qu'une série qui casse au premier oubli.
 - Consigne réduite à une ligne à partir du 3e exercice (toucher pour la relire).
+
+## Oreille : mélodie et basse (déc. 2026)
+- Étape 9 `melodie` (kind ear) : la tonalité est posée (accords), une note est jouée ; réponse au clavier ou par degré 1–7. Pool de degrés : 1-3-5, puis 1–5, puis tous. Après la réponse, la note retourne vers la tonique (`resolve`).
+- Étape 12 `basse` (kind scale, sans avance auto) : une suite d'accords est jouée, on rejoue la basse dans l'ordre, à n'importe quelle octave. Renversements (basse ≠ fondamentale) à partir de la 2e séance. Indice 1 : la basse seule.
+- Dans `makeRound`, la branche gammes mineures est réservée à `step.id === 'mineures'` : toute nouvelle étape de type scale doit avoir sa propre branche.

@@ -130,3 +130,22 @@ test('gammes majeures, relatives, homonymes, transposition', async () => {
   assert.deepEqual(gaps(t.midis), gaps(t.source.midis));
   assert.ok(!P.canReverse(rel) && P.canReverse(P.stepById('majeures')));
 });
+
+test('mélodie en degrés et basse', async () => {
+  const P = await import('../js/path.js');
+  const m = P.stepById('melodie');
+  const ctx = P.startStep(m, 0, () => 0); // Do majeur
+  const r = P.makeRound(m, ctx, seq(0.5)); // degrés 1 3 5 → le 3
+  assert.equal(r.degree, 3);
+  assert.equal(r.name, 'E');
+  assert.deepEqual(r.resolve.map((x) => x.midis[0] % 12), [4, 2, 0]);
+  const r5 = P.makeRound(m, P.startStep(m, 2, () => 0), seq(0.6));
+  assert.equal(r5.degree, 5);
+  assert.deepEqual(r5.resolve.map((x) => x.midis[0] % 12), [7, 9, 11, 0]);
+  const b = P.stepById('basse');
+  const rb = P.makeRound(b, P.startStep(b, 0), seq(0, 0));
+  assert.deepEqual(rb.names, ['C', 'G', 'A', 'F']);
+  assert.equal(rb.why, 'degrés 1 – 5 – 6 – 4');
+  const inv = P.makeRound(b, P.startStep(b, 2), seq(6 / 10, 0));
+  assert.deepEqual(inv.names, ['C', 'B', 'A', 'F']);
+});
