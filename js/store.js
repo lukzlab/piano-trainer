@@ -1,8 +1,24 @@
 // Sauvegarde locale (dans le navigateur de la tablette) + export/import d'un fichier de sauvegarde.
+// La synchronisation entre appareils (sync.js) s'appuie sur mergeData et sur onSave.
+import { mergeData } from './merge.js';
+import { emptyStats, record } from './game.js';
 
 const KEY = 'pianolab.v2';
 
-const empty = () => ({ songs: [], settings: { fr: false, pedal: 'lm', level: 0 } });
+const empty = () => ({ songs: [], settings: { fr: false, pedal: 'lm', level: 0, goal: 100, sfx: true } });
+
+// Identifiant de cet appareil (jamais synchronisé) : chaque appareil tient ses propres compteurs.
+export const deviceId = (() => {
+  try {
+    let id = localStorage.getItem('pianolab.device');
+    if (!id) { id = Math.random().toString(36).slice(2, 10); localStorage.setItem('pianolab.device', id); }
+    return id;
+  } catch (e) { return 'local'; }
+})();
+
+const listeners = [];
+/** Prévient (la synchronisation) à chaque enregistrement. */
+export const onSave = (fn) => listeners.push(fn);
 
 let data = load();
 
@@ -14,7 +30,27 @@ function load() {
   return empty();
 }
 
-export const save = () => localStorage.setItem(KEY, JSON.stringify(data));
+export function save() {
+  localStorage.setItem(KEY, JSON.stringify(data));
+  listeners.forEach((fn) => fn());
+}
+export const raw = () => data;
+/** Ajoute ce qui vient d'ailleurs (autre appareil, fichier) ; renvoie true si quelque chose a changé. */
+export function merge(other) {
+  const before = JSON.stringify(data);
+  mergeData(data, other);
+  const changed = JSON.stringify(data) !== before;
+  if (changed) localStorage.setItem(KEY, JSON.stringify(data));
+  return changed;
+}
+
+/** Compteurs du jeu, par appareil. */
+export const allStats = () => (data.stats ||= {});
+export function award(day, entry) {
+  const st = (allStats()[deviceId] ||= emptyStats());
+  record(st, day, entry);
+  save();
+}
 export const settings = () => data.settings;
 export const songs = () => data.songs;
 export const getSong = (id) => data.songs.find((s) => s.id === id);
@@ -64,7 +100,11 @@ export function addSong({ title, videoId = null, key = null, example = null, sec
 
 export function touch(song) { song.updated = new Date().toISOString(); save(); }
 
-export function removeSong(id) { data.songs = data.songs.filter((s) => s.id !== id); save(); }
+export function removeSong(id) {
+  data.songs = data.songs.filter((s) => s.id !== id);
+  (data.deleted ||= {})[id] = new Date().toISOString(); // pour qu'il ne revienne pas d'un autre appareil
+  save();
+}
 
 export function exportFile() {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -79,15 +119,7 @@ export function exportFile() {
 export async function importFile(file) {
   const d = JSON.parse(await file.text());
   if (!d || !Array.isArray(d.songs)) throw new Error('Ce fichier n’est pas une sauvegarde Piano Lab.');
-  const ids = new Set(d.songs.map((s) => s.id));
-  data.songs = [...d.songs, ...data.songs.filter((s) => !ids.has(s.id))];
-  // séances et parcours : on garde le meilleur des deux
-  for (const h of d.history || []) if (!history().some((x) => x.day === h.day)) history().push(h);
-  for (const [id, e] of Object.entries(d.challenges || {})) challenges()[id] = { ...e, ...challenges()[id] };
-  for (const [id, e] of Object.entries(d.path || {})) {
-    const cur = pathProgress()[id];
-    if (!cur || (e.sessions || 0) > (cur.sessions || 0)) pathProgress()[id] = { ...e, validated: e.validated || !!cur?.validated };
-  }
+  mergeData(data, d);
   save();
   return d.songs.length;
 }

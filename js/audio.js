@@ -51,3 +51,11 @@ export function playSequence(steps, onStep, onEnd) {
     onEnd && onEnd();
   };
 }
+
+/** Petite fanfare de réussite : objectif du jour, étape validée, badge, niveau. */
+export function playChime(kind = 'goal') {
+  const c = getCtx();
+  const t = c.currentTime + 0.03;
+  const notes = { goal: [84, 88, 91], level: [79, 84, 88, 91, 96], badge: [88, 91, 96] }[kind] || [84, 88, 91];
+  notes.forEach((m, i) => note(m, t + i * 0.09, 0.9, 0.12));
+}

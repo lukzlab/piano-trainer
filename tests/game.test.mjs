@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as G from '../js/game.js';
+import { mergeData, forSync } from '../js/merge.js';
+
+test('Points : du premier coup, série, défi du jour', () => {
+  assert.equal(G.roundXp(true, 1), 10);
+  assert.equal(G.roundXp(false, 0), 4);
+  assert.equal(G.roundXp(true, 3), 12); // série de 3 : petit bonus
+  assert.equal(G.roundXp(true, 50), 20); // bonus plafonné
+  assert.equal(G.roundXp(true, 1, true), 20); // défi du jour : doublé
+});
+
+test('Niveaux : seuils 0, 100, 300, 600', () => {
+  assert.equal(G.levelOf(0).n, 1);
+  assert.equal(G.levelOf(99).n, 1);
+  assert.equal(G.levelOf(100).n, 2);
+  assert.equal(G.levelOf(650).n, 4);
+  assert.equal(G.levelOf(650).title, 'Musicien');
+  assert.equal(G.levelOf(200).pct, 50);
+});
+
+test('Deux appareils s’additionnent sans compter deux fois', () => {
+  const a = G.emptyStats(), b = G.emptyStats();
+  G.record(a, '2026-12-29', { xp: 10, clean: true, key: { tonic: 0, mode: 'major' }, combo: 1 });
+  G.record(b, '2026-12-29', { xp: 4, clean: false, key: { tonic: 0, mode: 'major' } });
+  const tab = { songs: [], stats: { A: a } };
+  const phone = { songs: [], stats: { B: b } };
+  mergeData(tab, phone);
+  mergeData(tab, phone); // deux fois la même synchro : rien ne double
+  const agg = G.aggregate(tab.stats);
+  assert.equal(agg.xp, 14);
+  assert.deepEqual(agg.keys['0M'], { ok: 1, miss: 1 });
+  // l'appareil A a avancé depuis : sa version la plus récente gagne
+  const a2 = JSON.parse(JSON.stringify(a));
+  G.record(a2, '2026-12-30', { xp: 10, clean: true });
+  mergeData(phone, { stats: { A: a2 } });
+  mergeData(phone, { stats: { A: a } }); // une vieille copie n'efface rien
+  assert.equal(G.aggregate(phone.stats).xp, 24);
+});
+
+test('Fusion : morceaux, suppressions, parcours, séances', () => {
+  const local = {
+    songs: [{ id: 's1', title: 'Vieux titre', updated: '2026-12-01' }, { id: 's2', title: 'Gardé', updated: '2026-12-01' }],
+    path: { triades: { sessions: 3, best: 70, validated: false } },
+    history: [{ day: '2026-12-28', full: false, drills: { triades: { ok: 8 } } }],
+    settings: { fr: true, tab: 'learn' },
+  };
+  const remote = {
+    songs: [{ id: 's1', title: 'Nouveau titre', updated: '2026-12-20' }, { id: 's3', title: 'Supprimé' }],
+    deleted: { s3: '2026-12-21' },
+    path: { triades: { sessions: 2, best: 90, validated: true }, oreille: { sessions: 1, best: 50 } },
+    history: [{ day: '2026-12-28', full: true, drills: { oreille: { ok: 5 } } }],
+    challenges: { 'let-it-be': { synth: true } },
+    settings: { fr: false },
+  };
+  mergeData(local, remote);
+  assert.deepEqual(local.songs.map((s) => s.title).sort(), ['Gardé', 'Nouveau titre']);
+  assert.deepEqual(local.path.triades, { sessions: 3, best: 90, validated: true });
+  assert.ok(local.path.oreille);
+  assert.deepEqual(Object.keys(local.history[0].drills).sort(), ['oreille', 'triades']);
+  assert.equal(local.history[0].full, true);
+  assert.equal(local.challenges['let-it-be'].synth, true);
+  assert.equal(local.settings.fr, true); // les réglages de l'appareil ne bougent pas
+  assert.equal(forSync(local).settings.fr, undefined);
+});
+
+test('Maîtrise d’une tonalité et tonalités à renforcer', () => {
+  assert.equal(G.mastery(undefined), 0);
+  assert.equal(G.mastery({ ok: 1, miss: 0 }), 1);
+  assert.equal(G.mastery({ ok: 6, miss: 1 }), 2);
+  assert.equal(G.mastery({ ok: 30, miss: 1 }), 4);
+  const weak = G.weakKeys({ '0M': { ok: 20, miss: 0 }, '11M': { ok: 1, miss: 3 }, '9m': { ok: 2, miss: 2 } });
+  assert.deepEqual(weak, [{ tonic: 11, mode: 'major' }, { tonic: 9, mode: 'minor' }]);
+});
+
+test('Badges et jours joués', () => {
+  const days = ['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-26', '2026-12-27', '2026-12-28'];
+  assert.equal(G.bestRun(days), 4);
+  assert.equal(G.goodWeeks(days), 1); // la semaine du lundi 21 compte 6 jours
+  const st = G.emptyStats();
+  for (let i = 0; i < 10; i++) G.record(st, '2026-12-29', { xp: 12, clean: true, combo: i + 1 });
+  const ctx = G.badgeContext({ stats: { A: st }, history: [], path: { triades: { validated: true } }, challenges: {}, songs: [] });
+  const got = G.earnedBadges(ctx);
+  assert.ok(got.includes('premiers-pas'));
+  assert.ok(got.includes('combo10'));
+  assert.ok(got.includes('etape1'));
+  assert.ok(got.includes('objectif10') === false);
+  assert.ok(G.BADGES.every((b) => b.id && b.title && b.desc));
+});
+
+test('Défi du jour : le même toute la journée, une étape déjà ouverte', () => {
+  const path = { triades: { sessions: 2 }, majeures: { sessions: 1 }, degres: { sessions: 1 } };
+  const a = G.dailyChallenge('2026-12-29', path);
+  assert.deepEqual(a, G.dailyChallenge('2026-12-29', path));
+  assert.ok(Object.keys(path).includes(a.id));
+  assert.equal(a.rounds, 5);
+  const ids = new Set(Array.from({ length: 20 }, (_, i) => G.dailyChallenge('2027-01-' + String(i + 1).padStart(2, '0'), path).id));
+  assert.ok(ids.size >= 2); // ça change d'un jour à l'autre
+});

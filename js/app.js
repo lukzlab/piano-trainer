@@ -5,7 +5,9 @@ import * as midi from './midi.js';
 import * as store from './store.js';
 import { Player, parseVideoId } from './youtube.js';
 import { renderWheel } from './wheel.js';
-import { playChord, playSequence } from './audio.js';
+import { playChord, playSequence, playChime } from './audio.js';
+import * as G from './game.js';
+import * as sync from './sync.js';
 import * as J from './jazz.js';
 import { EXAMPLES } from './examples.js';
 import * as D from './drills.js';
@@ -56,6 +58,99 @@ function toast(msg) {
   t.classList.add('show');
   clearTimeout(toast.t);
   toast.t = setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+// ───────────────────────────────────────────── jeu : points, objectif du jour, badges
+
+const goal = () => store.settings().goal || 100;
+const agg = () => G.aggregate(store.allStats());
+const todayXp = () => agg().days[D.dayOf()]?.xp || 0;
+const gameCtx = () => G.badgeContext({ stats: store.allStats(), history: store.history(), path: store.pathProgress(), challenges: store.challenges(), songs: store.songs(), goal: goal() });
+
+/** Anneau de progression (objectif du jour). */
+function ring(pct, size = 44, stroke = 5) {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct || 0)), h = size / 2;
+  return `<svg class="ring ${p >= 1 ? 'full' : ''}" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <circle cx="${h}" cy="${h}" r="${r}" class="ring-bg" stroke-width="${stroke}"/>
+    <circle cx="${h}" cy="${h}" r="${r}" class="ring-fg" stroke-width="${stroke}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${(c * (1 - p)).toFixed(1)}" transform="rotate(-90 ${h} ${h})"/></svg>`;
+}
+
+/** Badges déjà annoncés (la première fois : ceux déjà gagnés, sans fanfare). */
+function seenBadges() {
+  const st = store.settings();
+  if (!Array.isArray(st.seenBadges)) { st.seenBadges = G.earnedBadges(gameCtx()); store.save(); }
+  return st.seenBadges;
+}
+
+/** Une grande annonce en haut de l'écran, avec une petite fanfare. Les suivantes attendent leur tour. */
+function celebrate(icon, title, sub, kind) {
+  const q = (celebrate.q ||= []);
+  q.push({ icon, title, sub, kind });
+  if (q.length === 1) showCelebration();
+}
+function showCelebration() {
+  const c = celebrate.q[0];
+  if (!c) return;
+  let el = $('#celebrate');
+  if (!el) { el = document.createElement('div'); el.id = 'celebrate'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="cel-icon">${c.icon}</div><div class="cel-txt"><b>${esc(c.title)}</b>${c.sub ? `<small>${esc(c.sub)}</small>` : ''}</div>`;
+  el.className = 'show ' + c.kind;
+  if (store.settings().sfx !== false) { try { playChime(c.kind); } catch (e) { /* pas de son : tant pis */ } }
+  setTimeout(() => { el.className = ''; setTimeout(() => { celebrate.q.shift(); showCelebration(); }, 400); }, 2600);
+}
+
+/** Ajoute des points (et une réponse aux compteurs), puis fête ce qui vient d'être franchi. */
+function addXp(entry) {
+  const before = agg();
+  const day = D.dayOf();
+  const had = before.days[day]?.xp || 0;
+  const lvl = G.levelOf(before.xp).n;
+  const seen = seenBadges();
+  store.award(day, entry);
+  const after = agg();
+  const now = after.days[day]?.xp || 0;
+  if (state.drill) state.drill.gained = (state.drill.gained || 0) + (entry.xp || 0);
+  if (had < goal() && now >= goal()) celebrate('🎯', 'Objectif du jour atteint', now + ' points aujourd’hui', 'goal');
+  const L = G.levelOf(after.xp);
+  if (L.n > lvl) celebrate('⬆️', 'Niveau ' + L.n + ' · ' + L.title, 'Tu passes un cap !', 'level');
+  const got = G.earnedBadges(gameCtx()).filter((id) => !seen.includes(id));
+  for (const id of got) {
+    const b = G.BADGES.find((x) => x.id === id);
+    celebrate(b.icon, 'Badge : ' + b.title, b.desc, 'badge');
+    seen.push(id);
+    if (state.drill) (state.drill.badges ||= []).push(id);
+  }
+  if (got.length) store.save();
+  renderGameBar();
+}
+
+/** Une réponse : des points selon qu'elle est juste du premier coup, et la série en cours. */
+function gain({ clean, solved = true, key = null, xp }) {
+  state.combo = clean ? (state.combo || 0) + 1 : 0;
+  const pts = !solved ? 0 : xp ?? G.roundXp(clean, state.combo, !!state.drill?.daily);
+  addXp({ xp: pts, clean, solved, key, combo: state.combo });
+  if (pts) floatXp(pts);
+  return pts;
+}
+
+/** Le « +12 » qui s'envole après une bonne réponse. */
+function floatXp(n) {
+  const host = $('.drill-main');
+  if (!host) return;
+  const el = document.createElement('div');
+  el.className = 'xp-float' + (state.combo >= 3 ? ' hot' : '');
+  el.textContent = '+' + n + (state.combo >= 3 ? '  🔥 ' + state.combo : '');
+  host.appendChild(el);
+  setTimeout(() => el.remove(), 1400);
+}
+
+/** Dans la barre du haut d'une séance : l'objectif du jour qui se remplit, et la série. */
+function renderGameBar() {
+  const el = $('#xp-chip');
+  if (!el) return;
+  const t = todayXp();
+  el.innerHTML = `${ring(t / goal(), 30, 4)}<span><b>${t}</b>/${goal()}</span>${state.combo >= 3 ? `<em>🔥 ${state.combo}</em>` : ''}`;
+  el.title = 'Objectif du jour : ' + goal() + ' points';
 }
 
 const fmtTime = (s) => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
@@ -208,13 +303,15 @@ function showLibrary() {
       <div>${renderForms()}</div>
     </div>`;
   const body = tab === 'today' ? renderToday() : tab === 'learn' ? renderPathCard()
-    : tab === 'defis' ? renderChallengesCard() : songsTab;
+    : tab === 'defis' ? renderChallengesCard() : tab === 'progres' ? renderProgress() : songsTab;
+  const LV = G.levelOf(agg().xp);
 
   app.innerHTML = `<div class="library">
     <div class="lib-head">
       <div class="brand">Piano <em>Lab</em></div>
       <nav class="tabs" role="tablist">${TABS.map(([id, label]) => `<button class="tab ${id === tab ? 'on' : ''}" data-tab="${id}" role="tab">${label}</button>`).join('')}</nav>
       <div class="lib-tools">
+        <button class="lvl-chip" data-go="progres" title="Objectif du jour et niveau">${ring(todayXp() / goal(), 26, 3)}<span>Niv. <b>${LV.n}</b></span></button>
         <span class="midi-dot"></span>
         <button class="btn small ghost" id="b-memo" title="Mémo : la théorie de rappel">📖 Mémo</button>
         <button class="btn small ghost" id="b-settings" aria-label="Réglages">⚙</button>
@@ -222,6 +319,9 @@ function showLibrary() {
       <div class="settings-pop" id="settings-pop" hidden>
         <button class="btn small" id="b-notation">Notes : ${fr() ? 'Do Ré Mi' : 'C D E'}</button>
         <button class="btn small" id="b-pedal">Ajout : ${pedalOpt()[2].toLowerCase()}</button>
+        <button class="btn small" id="b-goal">Objectif : ${goal()} points/jour</button>
+        <button class="btn small" id="b-sfx">Sons de réussite : ${store.settings().sfx === false ? 'non' : 'oui'}</button>
+        <button class="btn small" id="b-sync">☁ Mes appareils</button>
         <button class="btn small" id="b-export">Sauvegarder</button>
         <label class="btn small">Restaurer<input type="file" accept="application/json" id="b-import" hidden></label>
       </div>
@@ -263,6 +363,14 @@ function showLibrary() {
     store.save(); showLibrary();
   };
   $('#b-export').onclick = () => store.exportFile();
+  $('#b-goal').onclick = () => {
+    const G4 = [50, 100, 150, 250];
+    store.settings().goal = G4[(G4.indexOf(goal()) + 1) % G4.length];
+    store.save(); showLibrary(); $('#settings-pop').hidden = false;
+  };
+  $('#b-sfx').onclick = () => { store.settings().sfx = store.settings().sfx === false; store.save(); showLibrary(); $('#settings-pop').hidden = false; };
+  $('#b-sync').onclick = () => { store.settings().tab = 'progres'; store.save(); showLibrary(); };
+  bindSync();
   bindSessionCard();
   bindChallenges();
   $('#b-import').onchange = async (e) => {
@@ -950,7 +1058,82 @@ const defOf = (id) => (id === 'releve' ? RELEVE : D.drillById(id) || P.stepById(
 const isStep = (def) => !!(def && P.stepById(def.id));
 const planKey = (x) => x.id + (x.inv ? P.INV : '');
 
-const TABS = [['today', 'Aujourd’hui'], ['learn', 'Parcours'], ['defis', 'Défis morceaux'], ['songs', 'Mes morceaux']];
+const TABS = [['today', 'Aujourd’hui'], ['learn', 'Parcours'], ['defis', 'Défis morceaux'], ['songs', 'Mes morceaux'], ['progres', 'Progrès']];
+
+/** Progrès : niveau, objectif du jour, boussole de maîtrise, badges, appareils. */
+function renderProgress() {
+  const A = agg(), L = G.levelOf(A.xp), ctx = gameCtx(), t = A.days[D.dayOf()]?.xp || 0;
+  const ms = Object.fromEntries(Object.entries(A.keys).map(([k, v]) => [k, G.mastery(v)]));
+  const worked = Object.values(ms).filter(Boolean).length;
+  const weak = G.weakKeys(A.keys);
+  const earned = new Set(G.earnedBadges(ctx));
+  const order = [...G.BADGES].sort((a, b) => earned.has(b.id) - earned.has(a.id));
+  const badges = order.map((b) => {
+    const got = earned.has(b.id);
+    const p = !got && b.prog ? b.prog(ctx) : null;
+    return `<div class="badge ${got ? 'got' : ''}"><span class="b-icon">${b.icon}</span><span class="b-txt"><b>${esc(b.title)}</b>
+      <small>${esc(b.desc)}${p ? ` · ${Math.min(p[0], p[1])}/${p[1]}` : ''}</small></span></div>`;
+  }).join('');
+  return `<div class="progress">
+    <div class="pg-col">
+      <div class="pg-card level-card">
+        <div class="lvl-big">${L.n}</div>
+        <div class="lvl-info"><span class="h2">Niveau</span><b>${esc(L.title)}</b>
+          <span class="bar"><i style="width:${L.pct}%"></i></span>
+          <small>${A.xp} points · encore ${L.to - A.xp} pour le niveau ${L.n + 1}</small></div>
+        <div class="goal-ring big" title="Objectif du jour">${ring(t / goal(), 76, 8)}<span><b>${t}</b>/${goal()}</span></div>
+      </div>
+      <div class="pg-card pg-stats">
+        <div><b>${ctx.days.length}</b><span>jours de piano</span></div>
+        <div><b>${D.weekDays(store.history())}/7</b><span>jours cette semaine</span></div>
+        <div><b>${A.ok}</b><span>bonnes réponses</span></div>
+        <div><b>${A.combo}</b><span>meilleure série</span></div>
+      </div>
+      <div class="pg-card"><div class="h2">Badges · ${earned.size} sur ${G.BADGES.length}</div><div class="badges">${badges}</div></div>
+      ${renderSyncCard()}
+    </div>
+    <div class="pg-card pg-wheel">
+      <div class="h2">Ta boussole · les tonalités que tu maîtrises</div>
+      <div class="wheel-box mastery">${renderWheel({ key: null, live: null, fr: fr(), mastery: ms, center: { name: String(worked), sub: 'sur 24' } })}</div>
+      <div class="ms-legend">${G.MASTERY_LABELS.map((l, i) => `<span><i class="ms${i}"></i>${l}</span>`).join('')}</div>
+      <div class="pg-weak">${weak.length ? 'À renforcer : ' + weak.map((k) => `<b>${esc(T.keyName(k, fr()))}</b>`).join(', ') + '. Elles reviennent dans tes séances au fil du cercle.' : worked ? 'Rien à rattraper pour l’instant : continue d’avancer sur le cercle.' : 'Chaque exercice réussi éclaire sa tonalité. Les tonalités s’allument au fil des séances.'}</div>
+    </div>
+  </div>`;
+}
+
+/** Retrouver sa progression sur un autre appareil, avec un code personnel. */
+function renderSyncCard() {
+  const s = sync.status();
+  const when = s.at ? new Date(s.at).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
+  if (!s.code) {
+    return `<div class="pg-card sync-card"><div class="h2">☁ Tes appareils</div>
+      <p>Ta progression est enregistrée sur cet appareil seulement. Avec un code personnel, tu la retrouves sur la tablette, le téléphone ou le PC. Pas de compte, pas de mot de passe.</p>
+      <div class="sync-actions"><button class="btn primary" id="sy-create">Créer mon code</button>
+        <form id="sy-join" class="sy-join"><input id="sy-code" placeholder="J’ai déjà un code" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="btn">Relier</button></form></div>
+      <div class="sy-msg" id="sy-msg"></div></div>`;
+  }
+  return `<div class="pg-card sync-card"><div class="h2">☁ Tes appareils · synchronisés</div>
+    <p>Ton code : <b class="sy-code">${esc(s.code.toUpperCase())}</b><br>
+      <small>Sur un autre appareil : Progrès → Tes appareils → « J’ai déjà un code ». Garde-le pour toi : il donne accès à ta progression.</small></p>
+    <div class="sy-msg ${s.error ? 'err' : ''}" id="sy-msg">${s.running ? 'Synchronisation…' : s.error ? esc(s.error) : when ? 'Dernière synchro : ' + when : ''}</div>
+    <div class="sync-actions"><button class="btn" id="sy-now">Synchroniser maintenant</button>
+      <button class="btn ghost" id="sy-forget">Ne plus synchroniser cet appareil</button></div></div>`;
+}
+
+function bindSync() {
+  const msg = (t) => { const m = $('#sy-msg'); if (m) m.textContent = t; };
+  const refresh = () => { if (state.view === 'library') showLibrary(); };
+  if ($('#sy-create')) $('#sy-create').onclick = async () => { msg('Création du code…'); await sync.create(refresh); refresh(); };
+  if ($('#sy-join')) $('#sy-join').onsubmit = async (e) => {
+    e.preventDefault();
+    msg('Recherche de ta progression…');
+    try { await sync.join($('#sy-code').value, refresh); toast('Appareil relié : progression réunie'); refresh(); } catch (err) { msg(err.message); }
+  };
+  if ($('#sy-now')) $('#sy-now').onclick = async () => { msg('Synchronisation…'); await sync.syncNow(refresh); refresh(); };
+  if ($('#sy-forget')) $('#sy-forget').onclick = () => {
+    if (confirm('Cet appareil ne se synchronisera plus. Ta progression reste ici, et sur tes autres appareils. Continuer ?')) { sync.forget(); refresh(); }
+  };
+}
 
 /** L'accueil : une seule chose à faire (la séance), et deux suggestions. */
 function renderToday() {
@@ -960,9 +1143,14 @@ function renderToday() {
   const total = P.STEPS.filter((s) => s.kind !== 'drills').length;
   const ch = C.SONGS.find((x) => !store.challenges()[x.id]?.synth) || C.SONGS[0];
   const last = [...store.songs()].sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))[0];
+  const dc = G.dailyChallenge(D.dayOf(), prog), dd = P.stepById(dc.id);
+  const ddone = agg().days[D.dayOf()]?.daily;
   return `<div class="today">
     ${renderSessionCard()}
     <div class="today-side">
+      <button class="today-card daily ${ddone ? 'done' : ''}" id="b-daily"><span class="h2">🎲 Défi du jour · points doublés</span>
+        <b>${esc(dd.title)}${dc.inv ? ' · à l’envers' : ''}</b>
+        <small>${ddone ? 'Fait aujourd’hui ✓ · tu peux le refaire' : '5 exercices · un nouveau défi chaque jour'}</small></button>
       <button class="today-card" data-go="learn"><span class="h2">Parcours</span>
         <b>Étape ${cur.n} · ${esc(cur.title)}</b>
         <span class="bar"><i style="width:${Math.round((100 * doneSteps) / total)}%"></i></span>
@@ -996,7 +1184,8 @@ function renderSessionCard() {
   const cur = P.currentStep(prog);
   const review = P.STEPS.some((s) => s.kind !== 'drills' && s.id !== cur.id && prog[s.id]?.validated);
   return `<div class="session-card">
-    <div class="h2">Séance du jour · une dizaine de minutes</div>
+    <div class="session-top"><div class="h2">Séance du jour · une dizaine de minutes</div>
+      <div class="goal-ring" title="Objectif du jour : ${goal()} points">${ring(todayXp() / goal(), 64, 7)}<span><b>${todayXp()}</b>/${goal()}</span></div></div>
     <div class="session-title">${done ? 'Faite aujourd’hui ✓' : esc(cur.n + '. ' + cur.title)}</div>
     <div class="session-sub">${review ? 'Une révision rapide d’une étape validée, puis ' : ''}${cur.kind === 'drills' ? 'les trois défis.' : 'l’étape ' + cur.n + ' : ' + esc(cur.goal.charAt(0).toLowerCase() + cur.goal.slice(1))}</div>
     <div class="session-days" aria-label="14 derniers jours">${D.lastDays(h).map((d) => `<i class="${d.state}" title="${d.day}"></i>`).join('')}</div>
@@ -1029,6 +1218,7 @@ function renderPathCard() {
 
 function bindSessionCard() {
   if ($('#b-session')) $('#b-session').onclick = () => startDrills(P.sessionPlan(store.pathProgress()), false);
+  if ($('#b-daily')) $('#b-daily').onclick = () => startDrills([G.dailyChallenge(D.dayOf(), store.pathProgress())], true);
   app.querySelectorAll('[data-inv]').forEach((b) => { b.onclick = () => startDrills([{ id: b.dataset.inv, inv: true }], true); });
   app.querySelectorAll('[data-step]').forEach((b) => {
     b.onclick = () => startDrills(b.dataset.step === 'defis' ? D.DRILLS.map((x) => ({ id: x.id })) : [{ id: b.dataset.step }], true);
@@ -1036,6 +1226,7 @@ function bindSessionCard() {
 }
 
 function startDrills(plan, solo) {
+  state.combo = 0;
   state.drill = { plan, solo, i: -1, results: {} };
   if (location.hash === '#/seance') openDrills(); else location.hash = '#/seance';
 }
@@ -1052,6 +1243,7 @@ function openDrills() {
       <button class="btn ghost icon-btn" id="d-back" aria-label="Retour à la bibliothèque">←</button>
       <div class="drill-head"><b id="d-title"></b><span id="d-step"></span></div>
       <div class="drill-dots" id="d-dots"></div>
+      <div class="xp-chip" id="xp-chip"></div>
       <span class="midi-dot"></span>
     </div>
     <div class="drill-main">
@@ -1061,6 +1253,7 @@ function openDrills() {
     <div class="keys" id="keys"></div>
   </div>`;
   renderMidiDot($('.midi-dot'));
+  renderGameBar();
   $('#d-back').onclick = () => { location.hash = '#/'; };
   nextDrill();
 }
@@ -1086,13 +1279,14 @@ function nextDrill() {
   d.def = defOf(it.id);
   d.rounds = it.rounds || d.def.rounds;
   d.review = !!it.review;
+  d.daily = !!it.daily;
   d.inv = !!it.inv;
   d.song = it.song; d.mode = it.mode;
   d.round = -1; d.ok = 0; d.first = 0; d.last = null; d.ctx = null; d.lesson = false;
   if (isStep(d.def)) {
     const e = store.pathProgress()[d.def.id];
     d.ctx = P.startStep(d.def, e?.sessions || 0);
-    if (!e && !d.review && !d.inv) { openLesson(); return; } // première fois : la leçon d'abord
+    if (!e && !d.review && !d.inv && !d.daily) { openLesson(); return; } // première fois : la leçon d'abord
   }
   if (d.def.id === 'mystere') d.ctx = D.mysteryKey();
   if (d.def.id === 'tour') {
@@ -1147,13 +1341,17 @@ function nextRound() {
   d.round++;
   const def = d.def;
   if (d.round >= d.rounds) {
-    const r = { ok: d.ok, of: d.rounds, first: d.first, review: d.review };
-    if (isStep(def) && !d.review) {
+    const r = { ok: d.ok, of: d.rounds, first: d.first, review: d.review, daily: d.daily };
+    if (isStep(def) && !d.review && !d.daily) {
       const pid = planKey({ id: def.id, inv: d.inv });
       const was = !!store.pathProgress()[pid]?.validated;
       r.pass = P.isPass(d.first, d.rounds);
       store.logStep(pid, d.first, d.rounds, r.pass);
       r.newly = r.pass && !was;
+      if (r.newly) {
+        celebrate('🪜', 'Étape validée', def.n + '. ' + def.title + (d.inv ? ' · à l’envers' : ''), 'level');
+        addXp({ xp: G.XP.stepValidated, solved: false });
+      }
     }
     if (def.id === 'tour') {
       const st = drillSettings();
@@ -1408,6 +1606,7 @@ function drillSuccess(res = {}) {
   d.ok++;
   const clean = d.tries === 0 && !d.hint;
   if (clean) d.first++;
+  gain({ clean, key: d.data.key });
   d.reps = 0; d.rstep = 0;
   // Réussi du premier coup : on enchaîne tout seul, le temps de voir le ✓ (et d'entendre l'accord).
   if (clean && (d.def.kind !== 'scale' || d.inv)) {
@@ -1528,6 +1727,7 @@ function drillSkip() {
   const d = state.drill;
   const k = d.data.key;
   const def = d.def;
+  if (!d.done) gain({ clean: false, solved: false, key: k });
   d.done = true;
   if (d.inv) {
     const lab = d.data.choices.find((c) => c.id === d.data.answer).label;
@@ -1607,8 +1807,8 @@ function renderDrill() {
   const nm = (ch) => esc(T.chordName(ch, k, fr()));
   const kn = esc(T.keyName(k, fr()));
   const step = isStep(def);
-  $('#d-title').textContent = (step ? `Étape ${def.n} · ${def.title}` : def.title) + (d.inv ? ' · à l’envers' : '');
-  $('#d-step').textContent = (d.review ? 'Révision · ' : '') + (d.plan.length > 1 ? `${d.i + 1}/${d.plan.length} · ` : '') + `exercice ${d.round + 1}/${d.rounds}`;
+  $('#d-title').textContent = (d.daily ? 'Défi du jour · ' : '') + (step ? `Étape ${def.n} · ${def.title}` : def.title) + (d.inv ? ' · à l’envers' : '');
+  $('#d-step').textContent = (d.review ? 'Révision · ' : d.daily ? 'Points doublés · ' : '') + (d.plan.length > 1 ? `${d.i + 1}/${d.plan.length} · ` : '') + `exercice ${d.round + 1}/${d.rounds}`;
 
   let body = '';
   if (d.inv) {
@@ -1729,7 +1929,16 @@ function finishDrills() {
   $('#d-dots').innerHTML = d.plan.map(() => '<i class="done"></i>').join('');
   const next = P.currentStep(store.pathProgress());
   const newly = Object.values(d.results).some((r) => r.newly);
+  if (d.plan.some((x) => x.daily) && d.plan.every((x) => d.results[planKey(x)])) store.award(D.dayOf(), { xp: 0, solved: false, daily: true });
+  const A = agg(), L = G.levelOf(A.xp), t = A.days[D.dayOf()]?.xp || 0;
+  const gb = `<div class="d-game">
+      <div class="d-gain">+${d.gained || 0}<small>points</small></div>
+      <div class="d-goal">${ring(t / goal(), 56, 6)}<span>${t >= goal() ? 'Objectif du jour atteint ✓' : `Objectif du jour<br><b>${t} / ${goal()}</b>`}</span></div>
+      <div class="d-level"><span>Niveau ${L.n} · ${esc(L.title)}</span><span class="bar"><i style="width:${L.pct}%"></i></span><small>encore ${L.to - A.xp} points pour le niveau ${L.n + 1}</small></div>
+    </div>
+    ${(d.badges || []).length ? `<div class="d-badges">${d.badges.map((id) => { const b = G.BADGES.find((x) => x.id === id); return `<span class="badge-pill">${b.icon} ${esc(b.title)}</span>`; }).join('')}</div>` : ''}`;
   $('#d-card').innerHTML = `<div class="d-big">${newly ? 'Étape validée ✓' : full ? 'Bravo, c’est fait pour aujourd’hui' : 'Bien joué'}</div>
+    ${gb}
     <div class="d-results">${d.plan.map((x) => {
       const r = d.results[planKey(x)], def = defOf(x.id);
       const verdict = r.review ? 'révision' : r.pass === undefined ? '' : r.pass ? 'étape validée' : `il en faut ${Math.ceil(r.of * 0.8)} pour valider`;
@@ -1737,7 +1946,7 @@ function finishDrills() {
         <span>${r.first}/${r.of} du premier coup${verdict ? ' · ' + verdict : ''}</span></div>`;
     }).join('')}</div>
     <div class="d-sub">${newly && next ? `Prochaine étape : <b>${esc(next.n + '. ' + next.title)}</b>. ` : ''}${n ? `${n} jour${n > 1 ? 's' : ''} d’affilée. ` : ''}La régularité compte plus que la durée : à demain !</div>
-    <div class="d-actions"><button class="btn primary" id="d-home">Retour aux morceaux</button>
+    <div class="d-actions"><button class="btn primary" id="d-home">Retour à l’accueil</button>
       <button class="btn" id="d-again">${full ? 'Refaire une séance' : 'Recommencer'}</button></div>`;
   $('#d-home').onclick = () => { location.hash = '#/'; };
   $('#d-again').onclick = () => startDrills(d.solo ? d.plan : P.sessionPlan(store.pathProgress()), d.solo);
@@ -1896,7 +2105,9 @@ function challengeSuccess() {
   const d = state.drill;
   d.done = true;
   d.ok++;
-  if (d.tries === 0 && d.hint < 3) d.first++;
+  const clean = d.tries === 0 && d.hint < 3;
+  if (clean) d.first++;
+  gain({ clean, key: d.data.key, xp: clean ? G.XP.songClean : G.XP.songSolved });
   stopLoop();
   const all = store.challenges();
   (all[d.song] ||= {})[d.mode] = true;
@@ -1921,6 +2132,7 @@ function challengeHint() {
 
 function challengeSkip() {
   const d = state.drill;
+  if (!d.done) gain({ clean: false, solved: false, key: d.data.key });
   d.done = true;
   stopLoop();
   const k = d.data.key;
@@ -2032,6 +2244,8 @@ window.addEventListener('keydown', (e) => {
 });
 midi.start();
 takeShared();
+// Synchro entre appareils : si un autre appareil a apporté du nouveau, on rafraîchit l'accueil.
+sync.start(() => { if (state.view === 'library' && !(document.activeElement && document.activeElement.tagName === 'INPUT')) showLibrary(); });
 route();
 // rend l'appli installable (voir sw.js)
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

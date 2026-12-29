@@ -128,3 +128,11 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 - Étape 9 `melodie` (kind ear) : la tonalité est posée (accords), une note est jouée ; réponse au clavier ou par degré 1–7. Pool de degrés : 1-3-5, puis 1–5, puis tous. Après la réponse, la note retourne vers la tonique (`resolve`).
 - Étape 12 `basse` (kind scale, sans avance auto) : une suite d'accords est jouée, on rejoue la basse dans l'ordre, à n'importe quelle octave. Renversements (basse ≠ fondamentale) à partir de la 2e séance. Indice 1 : la basse seule.
 - Dans `makeRound`, la branche gammes mineures est réservée à `step.id === 'mineures'` : toute nouvelle étape de type scale doit avoir sa propre branche.
+
+## Jeu et synchronisation (déc. 2026)
+- `js/game.js` (pur, testé) : points (10 du premier coup, 4 sinon, bonus de série, ×2 au défi du jour, +50 étape validée, 30/15 défi morceau), niveaux (seuils 50·n·(n−1)), maîtrise des 24 tonalités (0–4), 22 badges calculés à partir des données (rien de stocké sauf `settings.seenBadges`, local), défi du jour tiré de la date.
+- Compteurs rangés **par appareil** : `data.stats[deviceId] = {rev, days, keys, combo}`. Chaque appareil n'écrit que dans le sien ; la fusion garde le `rev` le plus haut → deux appareils s'additionnent sans double compte.
+- `js/merge.js` : fusion de deux sauvegardes (import de fichier et synchro). Morceaux : le plus récent gagne ; suppressions gardées dans `data.deleted`. Parcours : le max. Réglages : ceux de l'appareil.
+- `api/sync.js` + `js/sync.js` : code personnel de 16 caractères (généré sur l'appareil), stocké côté serveur sous `sha256(code)` dans Upstash Redis (offre gratuite). Synchro à l'ouverture, 8 s après un changement, en quittant l'appli. Sans stockage relié, l'API répond 503 et l'appli dit « pas encore activée ».
+- **Pour activer** : Vercel → projet piano-trainer → Storage → Upstash for Redis (Free) → Connect to project ; Vercel ajoute `KV_REST_API_URL` et `KV_REST_API_TOKEN`, puis redéployer.
+- Interface : onglet « Progrès » (niveau, anneau du jour, boussole de maîtrise, badges, appareils), anneau dans la séance du jour et dans la barre des exercices, « +points » qui s'envole, annonces avec petite fanfare (réglage « Sons de réussite »), bilan de séance avec points gagnés.
