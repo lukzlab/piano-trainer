@@ -29,8 +29,16 @@ export default async function handler(req, res) {
   // Seulement depuis l'appli elle-même.
   if (req.headers['sec-fetch-site'] !== 'same-origin') return send(403, { error: 'origin' });
 
-  const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  // Vercel peut préfixer les noms (ex. PIANO_LAB_KV_REST_API_URL) : on cherche par la fin du nom.
+  const env = (suffixes) => {
+    for (const sfx of suffixes) {
+      const k = Object.keys(process.env).find((n) => n === sfx || n.endsWith('_' + sfx));
+      if (k && process.env[k]) return process.env[k];
+    }
+    return null;
+  };
+  const url = env(['KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL']);
+  const token = env(['KV_REST_API_TOKEN', 'UPSTASH_REDIS_REST_TOKEN']);
   if (!url || !token) return send(503, { error: 'nostore' });
 
   let b;
