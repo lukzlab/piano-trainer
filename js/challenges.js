@@ -17,7 +17,7 @@ export const SONGS = [
   { id: 'let-it-be', title: 'Let It Be', artist: 'The Beatles', level: 1, key: [0, 'major'], bars: 'C G Am F C G F C', bpm: 72, beats: 2, style: 'ballad' },
   { id: 'stand-by-me', title: 'Stand By Me', artist: 'Ben E. King', level: 1, key: [9, 'major'], bars: 'A A F#m F#m D E A A', bpm: 118, beats: 4, style: 'pulse' },
   { id: 'with-or-without-you', title: 'With or Without You', artist: 'U2', level: 1, key: [2, 'major'], bars: 'D A Bm G', bpm: 110, beats: 4, style: 'arp' },
-  { id: 'no-woman-no-cry', title: 'No Woman, No Cry', artist: 'Bob Marley', level: 1, key: [0, 'major'], bars: 'C G Am F', bpm: 78, beats: 2, style: 'ballad' },
+  { id: 'no-woman-no-cry', title: 'No Woman, No Cry (live 1975)', artist: 'Bob Marley', level: 1, key: [1, 'major'], bars: 'Db Ab Bbm Gb', bpm: 78, beats: 2, style: 'ballad' },
   { id: 'twist-and-shout', title: 'Twist and Shout', artist: 'The Beatles', level: 1, key: [2, 'major'], bars: 'D G A A', bpm: 124, beats: 2, style: 'pulse' },
   { id: 'knockin', title: 'Knockin’ on Heaven’s Door', artist: 'Bob Dylan', level: 1, key: [7, 'major'], bars: 'G D Am Am G D C C', bpm: 68, beats: 4, style: 'ballad' },
   { id: 'riptide', title: 'Riptide', artist: 'Vance Joy', level: 1, key: [0, 'major'], bars: 'Am G C C', bpm: 101, beats: 4, style: 'pulse' },
