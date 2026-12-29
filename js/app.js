@@ -2254,6 +2254,7 @@ function challengeKeyFound(offset, rel = false, given = false, moved = false) {
   d.offset = offset;
   d.data = offset ? C.transposeChallenge(d.base, offset) : d.base;
   d.keyFound = true;
+  d.relHeard = rel;
   d.alt = null;
   d.cand = null;
   d.step = 0;
@@ -2307,7 +2308,9 @@ function challengeSuccess() {
   store.save();
   store.logDrills(D.dayOf(), { ['releve:' + d.song]: { ok: 1, of: 1, first: d.tries === 0 ? 1 : 0 } }, false);
   const k = d.data.key;
-  d.msg = `✓ Trouvé ! En ${esc(T.keyName(k, fr()))} : ${d.data.chords.map((c) => `${nmIn(c, k)} <i class="r">${esc(C.romanOf(c, k))}</i>`).join(' – ')}.` + whyHtml(d.song);
+  const rk = C.relativeOf(k);
+  const other = d.relHeard ? `<br>Tu as entendu la maison en ${keyIn(rk)} : lu depuis là, c’est ${d.data.chords.map((c) => esc(C.romanOf(c, rk))).join(' – ')}. Les deux lectures sont justes ; on numérote d’habitude depuis le majeur, ce qui montre la parenté avec les autres morceaux.` : '';
+  d.msg = `✓ Trouvé ! En ${esc(T.keyName(k, fr()))} : ${d.data.chords.map((c) => `${nmIn(c, k)} <i class="r">${esc(C.romanOf(c, k))}</i>`).join(' – ')}.` + other + whyHtml(d.song);
   renderDrill();
 }
 
