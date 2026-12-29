@@ -602,3 +602,7 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .gauge.bad .gauge-bar i { background: #d9534f; }
 .gauge b { font-family: var(--mono); font-size: 15px; }
 .gauge small { grid-column: 1 / -1; color: var(--text2); font-size: 13px; }
+/* Défi vidéo : la boussole par-dessus la vidéo, qui continue de jouer dessous */
+.drill-wheel.video { position: relative; }
+.drill-wheel.video .chal-wheel { display: none; }
+.drill-wheel.video.show-wheel .chal-wheel { display: flex; align-items: center; justify-content: center; position: absolute; inset: 0; background: var(--bg); z-index: 2; }

@@ -2141,7 +2141,8 @@ function showChallengeFinder(again = false) {
 function mountChallengeVideo(id) {
   const box = $('.drill-wheel');
   if (state.player) state.player.destroy();
-  box.innerHTML = '<div class="chal-video"><div class="chal-frame"><div id="dyt"></div></div></div>';
+  box.innerHTML = '<div class="chal-video"><div class="chal-frame"><div id="dyt"></div></div></div><div class="chal-wheel"><div class="wheel-box" id="wheel"></div></div>';
+  box.classList.toggle('show-wheel', !!(state.drill && state.drill.showWheel));
   state.player = new Player($('#dyt'), id, {
     onState: () => { const b = $('[data-da="vplay"]'); if (b) b.textContent = state.player.playing() ? '❚❚ Pause' : '▶ Lecture'; },
     onError: () => { toast('Cette vidéo ne peut pas être lue ici : choisis-en une autre'); showChallengeFinder(true); },
@@ -2372,7 +2373,7 @@ function renderChallenge() {
   const task = !d.keyFound && !d.done
     ? `${listen} 1) Trouve la maison : improvise pour trouver les notes qui collent (une jauge s’affiche après quelques notes), puis joue l’accord où la musique se pose, majeur ou mineur, et valide-le.${d.mode === 'video' ? ' Si ta version est dans une autre tonalité que l’originale, l’appli transpose le défi.' : ''}`
     : `${listen} 2) Trouve ses accords au clavier, dans l’ordre : chaque accord juste se dévoile. La couleur suffit (Am7 compte pour Am).`;
-  const vplay = d.mode === 'video' && state.player ? `<button class="btn" data-da="vplay">${state.player.playing() ? '❚❚ Pause' : '▶ Lecture'}</button><button class="btn" data-da="vback">⏪ 5 s</button>` : '';
+  const vplay = d.mode === 'video' && state.player ? `<button class="btn" data-da="cwheel">${d.showWheel ? '🎬 Vidéo' : '🧭 Boussole'}</button><button class="btn" data-da="vplay">${state.player.playing() ? '❚❚ Pause' : '▶ Lecture'}</button><button class="btn" data-da="vback">⏪ 5 s</button>` : '';
   const actions = d.done
     ? `<button class="btn primary" data-da="cnext">Morceau suivant →</button>
        <button class="btn" data-da="csave">＋ Ajouter à mes morceaux</button>
@@ -2397,6 +2398,7 @@ function renderChallenge() {
       chint: challengeHint, cskip: challengeSkip, cnext: () => startDrills([{ id: 'releve', song: nextChallenge(d.song, d.mode).id, mode: d.mode }], true),
       csave: challengeToSong, cvid: () => showChallengeFinder(true),
       ckeyreset: challengeKeyReset, ckeyok: challengeKeyValidate,
+      cwheel: () => { d.showWheel = !d.showWheel; $('.drill-wheel').classList.toggle('show-wheel', d.showWheel); renderDrill(); },
       csynth: () => setChallengeMode('synth'), cvideo: () => setChallengeMode('video'),
       vplay: () => state.player && state.player.toggle(), vback: () => state.player && state.player.seek(state.player.time() - 5),
     })[b.dataset.da]();
