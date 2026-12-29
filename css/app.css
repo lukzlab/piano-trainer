@@ -606,3 +606,11 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .drill-wheel.video { position: relative; }
 .drill-wheel.video .chal-wheel { display: none; }
 .drill-wheel.video.show-wheel .chal-wheel { display: flex; align-items: center; justify-content: center; position: absolute; inset: 0; background: var(--bg); z-index: 2; }
+/* « Où vit cette note ? » : les tonalités qui contiennent ce qu'il joue */
+.wheel-box { position: relative; }
+.where-btn { position: absolute; top: 6px; left: 6px; z-index: 3; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line2); background: var(--panel); color: var(--text2); font: inherit; font-size: 13px; cursor: pointer; }
+.where-btn.on { border-color: #4fb3a2; color: var(--text); background: rgba(79, 179, 162, 0.15); }
+.where-info { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 3; padding: 6px 10px; border-radius: 10px; background: rgba(14, 16, 24, 0.85); color: var(--text2); font-size: 13px; line-height: 1.4; }
+.seg.home { fill: rgba(79, 179, 162, 0.55); }
+.seg.home.in { fill: rgba(79, 179, 162, 0.35); }
+.seg.away { opacity: 0.45; }

@@ -377,6 +377,22 @@ export function guessKeys(chords) {
 /** Position (0–11) d'une hauteur sur le cercle des quintes, Do en haut. */
 export const fifthsPos = (p) => pc(p * 7);
 
+/**
+ * Les tonalités majeures dont la gamme contient toutes ces notes (et donc leurs relatives mineures),
+ * dans l'ordre du cercle à partir de Do. Une note : 7 tonalités voisines ; un accord majeur : 3.
+ */
+export function keysContaining(pcs) {
+  const set = [...new Set(pcs.map(pc))];
+  if (!set.length) return [];
+  const out = [];
+  for (let i = 0; i < 12; i++) {
+    const t = pc(7 * i);
+    const scale = new Set(SCALES.major.map((x) => pc(t + x)));
+    if (set.every((p) => scale.has(p))) out.push(t);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- gamme d'une improvisation
 
 const HARMONIC_MINOR = [0, 2, 3, 5, 7, 8, 11];

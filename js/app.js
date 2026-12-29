@@ -201,7 +201,8 @@ midi.on('notes', (notes, kind) => {
       if (ch && midi.heldNotes().length >= 3) { state.plays++; setLive(ch); checkTarget(); if (state.view === 'drill') drillNotes('settle'); }
     }, 250);
   }
-  if (state.view === 'song') renderKeys();
+  if (kind === 'on') state.whereNotes = notes.slice(); // ce qu'il a posé : reste affiché quand il lâche
+  if (state.view === 'song') { renderKeys(); if (store.settings().where) renderWheelBox(); }
   if (state.view === 'drill') drillNotes(kind);
 });
 midi.on('pedal', (cc) => {
@@ -800,7 +801,15 @@ function renderWheelBox() {
   const path = items ? items.map((it) => it.ch) : state.song.sections[state.section].chords;
   const lk = wheelKey();
   const la = state.live && lk && T.analyze(state.live, lk);
-  el.innerHTML = renderWheel({ key: lk, live: la && la.rootless ? la.rootless : state.live, path: path.slice(-12), fr: fr() });
+  const where = !!store.settings().where;
+  const wn = where ? state.whereNotes || [] : [];
+  const homes = where && wn.length ? T.keysContaining(wn) : null;
+  const names = [...new Set(wn.map(T.pc))].map((p) => T.spell(p, lk || { tonic: 0, mode: 'major' }, fr())).join(' ');
+  const center = homes ? { name: String(homes.length), sub: homes.length > 1 ? 'tonalités' : homes.length ? 'tonalité' : 'aucune gamme' } : where ? { name: '?', sub: 'joue une note' } : null;
+  el.innerHTML = renderWheel({ key: homes ? null : lk, live: where ? null : la && la.rootless ? la.rootless : state.live, path: where ? [] : path.slice(-12), fr: fr(), homes, center })
+    + `<button class="where-btn ${where ? 'on' : ''}" id="where-btn" title="Dans quelles tonalités vit ce que tu joues ?">🔍 ${where ? (wn.length ? esc(names) : 'Où vit cette note ?') : 'Où vit cette note ?'}</button>`
+    + (homes ? `<div class="where-info">${homes.length ? `${esc(names)} : dans ${homes.map((t) => esc(T.keyName({ tonic: t, mode: 'major' }, fr()).replace(' majeur', ''))).join(', ')} (majeur) et leurs relatives.` : 'Ces notes ne tiennent dans aucune gamme majeure.'}</div>` : '');
+  $('#where-btn').onclick = () => { const st = store.settings(); st.where = !st.where; store.save(); renderWheelBox(); };
   el.querySelectorAll('.seg').forEach((seg) => {
     seg.onclick = () => {
       const ch = { root: +seg.dataset.root, quality: seg.dataset.quality };
@@ -1209,7 +1218,7 @@ function renderSessionCard() {
     <div class="session-top"><div class="h2">Séance du jour · une dizaine de minutes</div>
       <div class="goal-ring" title="Objectif du jour : ${goal()} points">${ring(todayXp() / goal(), 64, 7)}<span><b>${todayXp()}</b>/${goal()}</span></div></div>
     <div class="session-title">${done ? 'Faite aujourd’hui ✓' : esc(cur.n + '. ' + cur.title)}</div>
-    <div class="session-sub">${tg ? `Une révision ciblée sur ce qui accroche (${esc(tg.focus.map((k) => T.keyName(k, fr())).join(', '))}), puis ` : review ? 'Une révision rapide d’une étape validée, puis ' : ''}${cur.kind === 'drills' ? 'les trois défis.' : 'l’étape ' + cur.n + ' : ' + esc(cur.goal.charAt(0).toLowerCase() + cur.goal.slice(1))}</div>
+    <div class="session-sub">${(() => { const t = (prog.triades?.validated ? 'Un échauffement sur le motif des accords, ' : '') + (tg ? `une révision ciblée sur ce qui accroche (${esc(tg.focus.map((k) => T.keyName(k, fr())).join(', '))}), puis ` : review ? 'une révision rapide d’une étape validée, puis ' : '') + (cur.kind === 'drills' ? 'les trois défis.' : 'l’étape ' + cur.n + ' : ' + esc(cur.goal.charAt(0).toLowerCase() + cur.goal.slice(1))); return t.charAt(0).toUpperCase() + t.slice(1); })()}</div>
     <div class="session-days" aria-label="14 derniers jours">${D.lastDays(h).map((d) => `<i class="${d.state}" title="${d.day}"></i>`).join('')}</div>
     <div class="session-streak">${weekLine(h, n)}</div>
     <div class="session-actions"><button class="btn primary" id="b-session">${done ? 'Refaire une séance' : 'Commencer'}</button></div>
@@ -1855,7 +1864,7 @@ function drillPedal() {
 function renderLessonCard() {
   const d = state.drill;
   const def = d.def;
-  $('#d-title').textContent = 'Étape ' + def.n + ' · ' + def.title;
+  $('#d-title').textContent = (def.n ? 'Étape ' + def.n + ' · ' : '') + def.title;
   $('#d-step').textContent = 'Leçon';
   $('#d-card').innerHTML = `<div class="d-key">Ce que tu vas apprendre</div>
     <div class="d-goal">${esc(def.goal)}</div>
@@ -1880,7 +1889,7 @@ function renderDrill() {
   const nm = (ch) => esc(T.chordName(ch, k, fr()));
   const kn = esc(T.keyName(k, fr()));
   const step = isStep(def);
-  $('#d-title').textContent = (d.chrono ? '⏱ Chrono · ' : d.daily ? 'Défi du jour · ' : '') + (step ? `Étape ${def.n} · ${def.title}` : def.title) + (d.inv ? ' · à l’envers' : '');
+  $('#d-title').textContent = (d.chrono ? '⏱ Chrono · ' : d.daily ? 'Défi du jour · ' : '') + (step && def.n ? `Étape ${def.n} · ${def.title}` : def.title) + (d.inv ? ' · à l’envers' : '');
   if (d.chrono) $('#d-step').textContent = chronoLabel(d);
   else $('#d-step').textContent = (d.review ? (d.focus ? `Révision ciblée (${d.focus.map((k) => T.keyName(k, fr())).join(', ')}) · ` : 'Révision · ') : d.daily ? 'Points doublés · ' : '') + (d.plan.length > 1 ? `${d.i + 1}/${d.plan.length} · ` : '') + `exercice ${d.round + 1}/${d.rounds}`;
 

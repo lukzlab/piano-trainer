@@ -154,3 +154,8 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 - Logique : `keyAnswer`, `relativeOf` dans js/challenges.js, testés.
 - Rien n'est validé tout seul (demande de l'utilisateur) : un accord majeur ou mineur tenu devient une proposition, bouton « ✓ La maison : X » ; le verdict (ou la transposition, sur la vidéo) n'arrive qu'à la validation (`homeOf`, `judgeHome`). Plus de message immédiat sur une note seule (ça dévoilait la tonique).
 - Jauge : après 6 notes jouées, part des 8 dernières dans la gamme (`scaleFit`), rouge < 60 %, orange, vert ≥ 85 %. Sur la vidéo elle suit la version d'origine.
+
+## « Où vit cette note ? » et échauffement du motif (29/12/2026)
+- Boussole de l'écran d'étude : bouton « 🔍 Où vit cette note ? » (réglage `settings.where`). Les notes posées (gardées après lâcher, `state.whereNotes`) allument les tonalités majeures qui les contiennent, et leurs relatives (`T.keysContaining`) : une note = arc de 7 cases, un accord majeur = 3. Pas dans les exercices ni les défis (ça donnerait la réponse).
+- Échauffement : `P.MOTIF` (id 'motif', kind 'degree', hors parcours, n: 0), 4 exercices en tête de chaque séance dès que l'étape « triades » est validée ; 35 % en mineur. Leçon la première fois, avec le motif Maj min min Maj Maj min dim. Le motif reste écrit dans la consigne.
+- Vidéo des défis : bouton « 🧭 Boussole » (la roue par-dessus la vidéo, qui continue de jouer).

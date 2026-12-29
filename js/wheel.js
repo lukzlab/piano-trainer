@@ -28,7 +28,7 @@ const center = ({ ring, pos }) => polar(ring === 'out' ? (R1 + R2) / 2 : (R2 + R
  * @param mastery  {"0M": 0..4, "9m": …} : colore chaque tonalité selon sa maîtrise (écran Progrès)
  * @param center   {name, sub} : texte du centre à la place de la tonalité
  */
-export function renderWheel({ key, live, path = [], fr = false, mastery = null, center: mid = null }) {
+export function renderWheel({ key, live, path = [], fr = false, mastery = null, center: mid = null, homes = null }) {
   const rel = key ? (key.mode === 'minor' ? pc(key.tonic + 3) : key.tonic) : null;
   const p0 = rel === null ? null : fifthsPos(rel);
   const inZone = (pos) => p0 !== null && [-1, 0, 1].some((d) => pc(p0 + d) === pos);
@@ -44,7 +44,8 @@ export function renderWheel({ key, live, path = [], fr = false, mastery = null, 
       const a = key && zone ? analyze(ch, key) : null;
       const isTonic = key && ch.root === key.tonic && (key.mode === 'minor') === (ring === 'in');
       const ms = mastery ? ' ms' + (mastery[ch.root + (ring === 'in' ? 'm' : 'M')] || 0) : '';
-      const cls = ['seg', ring, zone ? 'zone' : '', isTonic ? 'tonic' : '', isLive ? 'live' : ''].join(' ') + ms;
+      const home = homes ? (homes.includes(pc(7 * i)) ? ' home' : ' away') : '';
+      const cls = ['seg', ring, zone ? 'zone' : '', isTonic ? 'tonic' : '', isLive ? 'live' : ''].join(' ') + ms + home;
       const [ri, ro] = ring === 'out' ? [R2, R1] : [R3, R2];
       s += `<path class="${cls}" d="${arc(ri + 1, ro - 1, i * 30 - 15 + 0.6, i * 30 + 15 - 0.6)}" data-root="${ch.root}" data-quality="${ch.quality}"/>`;
       const [x, y] = center({ ring, pos: i });

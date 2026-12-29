@@ -228,7 +228,24 @@ export const STEPS = [
     lesson: [],
   },
 ];
-export const stepById = (id) => STEPS.find((s) => s.id === id);
+/**
+ * Échauffement de chaque séance (hors parcours) : le motif des 7 accords, appliqué à une tonalité
+ * majeure ou mineure. Court, tous les jours, pour que la couleur de chaque degré devienne un réflexe.
+ */
+export const MOTIF = {
+  id: 'motif', n: 0, kind: 'degree', rounds: 6, title: 'Échauffement : le motif des accords',
+  goal: 'Savoir sans compter la couleur de chaque accord d’une tonalité, majeure ou mineure.',
+  task: 'Une tonalité et un degré : joue l’accord. Le motif ne change jamais. Majeur : I ii iii IV V vi vii° · mineur : i ii° ♭III iv v (souvent V) ♭VI ♭VII.',
+  lesson: [
+    'Les accords d’une tonalité suivent toujours le même motif. En majeur : <b>Maj min min Maj Maj min dim</b>, soit I ii iii IV V vi vii°.',
+    'En mineur, c’est le même motif démarré au 6e degré (le relatif) : <b>min dim Maj min min Maj Maj</b>, soit i ii° ♭III iv v ♭VI ♭VII. Le v devient souvent V majeur, pour la tension.',
+    'Exemple : en Fa♯ mineur (mêmes notes que La majeur, 3 dièses), Si est le 4e degré, donc <b>Si mineur</b>. Pas besoin de compter les demi-tons : tu le lis dans le motif.',
+    'Quelques accords chaque jour, en échauffement : le but est que ça devienne automatique.',
+  ],
+  example: () => MAJOR_DEGREES.slice(0, 6).map((d) => chord(d.off, d.q)),
+};
+
+export const stepById = (id) => (id === MOTIF.id ? MOTIF : STEPS.find((s) => s.id === id));
 
 /** Étape recommandée : la première pas encore validée. */
 export function currentStep(progress) {
@@ -249,6 +266,8 @@ export function sessionPlan(progress, rng = Math.random, targeted = null) {
   }
   if (cur.kind === 'drills') plan.push({ id: 'tension' }, { id: 'tour' }, { id: 'mystere' });
   else plan.push({ id: cur.id });
+  // l'échauffement, dès que les accords majeurs et mineurs sont connus
+  if (progress.triades?.validated) plan.unshift({ id: MOTIF.id, rounds: 4, warm: true });
   return plan;
 }
 
@@ -281,7 +300,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
   }
   if (step.kind === 'degree') {
     return fresh(() => {
-      const minor = step.id === 'mineur';
+      const minor = step.id === 'mineur' || (step.id === 'motif' && rng() < 0.35);
       const key = { tonic: pick(pool(minor ? MINOR_ORDER : MAJOR_ORDER, s, ctx), rng), mode: minor ? 'minor' : 'major' };
       const d = pick(minor ? MINOR_DEGREES : MAJOR_DEGREES, rng);
       const target = chord(key.tonic + d.off, d.q);

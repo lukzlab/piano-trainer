@@ -76,3 +76,13 @@ test('les notes d’un accord s’écrivent depuis sa fondamentale', async () =>
   assert.equal(n(11, '9', K(7, 'minor')), 'B C♯ D♯ F♯ A'); // B9 : D♯, pas E♭
   assert.equal(n(0, 'm7b5', K(10)), 'C E♭ G♭ B♭');
 });
+
+test('où vit cette note : les tonalités qui la contiennent', async () => {
+  const { keysContaining } = await import('../js/theory.js');
+  assert.deepEqual(keysContaining([]), []);
+  assert.deepEqual(keysContaining([11]), [0, 7, 2, 9, 4, 11, 6]); // Si : de Do à Fa♯, 7 cases voisines
+  assert.deepEqual(keysContaining([60, 64, 67]), [0, 7, 5]); // Do majeur : I de Do, V de Fa, IV de Sol
+  assert.deepEqual(keysContaining([62, 65, 69]), [0, 10, 5]); // Ré mineur : ii de Do, iii de Si♭, vi de Fa
+  assert.deepEqual(keysContaining([60, 61]), [1, 8]); // Do et Do♯ : ensemble en Ré♭ et La♭
+  assert.deepEqual(keysContaining([60, 61, 62]), []); // trois demi-tons collés : aucune gamme majeure
+});

@@ -24,9 +24,9 @@ test('parcours : étape en cours, révision, validation à 80 %', () => {
   assert.equal(currentStep({ triades: { validated: true } }).id, 'oreille');
   assert.deepEqual(sessionPlan({}), [{ id: 'triades' }]);
   const p = sessionPlan({ triades: { validated: true } });
-  assert.deepEqual(p, [{ id: 'triades', rounds: 4, review: true, inv: true }, { id: 'oreille' }]);
+  assert.deepEqual(p, [{ id: 'motif', rounds: 4, warm: true }, { id: 'triades', rounds: 4, review: true, inv: true }, { id: 'oreille' }]);
   const all = Object.fromEntries(STEPS.map((s) => [s.id, { validated: true }]));
-  assert.deepEqual(sessionPlan(all, () => 0).map((x) => x.id), ['triades', 'tension', 'tour', 'mystere']);
+  assert.deepEqual(sessionPlan(all, () => 0).map((x) => x.id), ['motif', 'triades', 'tension', 'tour', 'mystere']);
   assert.ok(isPass(8, 10) && !isPass(7, 10) && isPass(5, 6) && !isPass(4, 6));
   assert.equal(poolSize(0), 3); assert.equal(poolSize(9), 12);
 });
@@ -105,7 +105,7 @@ test('à l’envers : une seule bonne réponse, présente parmi les choix', asyn
     }
   }
   const plan = P.sessionPlan({ triades: { validated: true } }, () => 0);
-  assert.deepEqual(plan[0], { id: 'triades', rounds: 4, review: true, inv: true });
+  assert.deepEqual(plan[1], { id: 'triades', rounds: 4, review: true, inv: true });
 });
 
 test('gammes majeures, relatives, homonymes, transposition', async () => {
@@ -148,4 +148,16 @@ test('mélodie en degrés et basse', async () => {
   assert.equal(rb.why, 'degrés 1 – 5 – 6 – 4');
   const inv = P.makeRound(b, P.startStep(b, 2), seq(6 / 10, 0));
   assert.deepEqual(inv.names, ['C', 'B', 'A', 'F']);
+});
+
+test('échauffement : le motif des accords, en majeur et en mineur', async () => {
+  const P = await import('../js/path.js');
+  const st = P.stepById('motif');
+  assert.equal(st.kind, 'degree');
+  assert.ok(!P.STEPS.includes(st)); // hors parcours
+  const ctx = P.startStep(st, 9);
+  const modes = new Set();
+  let last = null;
+  for (let i = 0; i < 60; i++) { const r = P.makeRound(st, ctx, Math.random, last); modes.add(r.key.mode); assert.ok(r.roman && r.target); last = r; }
+  assert.deepEqual([...modes].sort(), ['major', 'minor']);
 });
