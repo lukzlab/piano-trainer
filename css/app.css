@@ -592,3 +592,5 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .d-why p { margin: 4px 0 0; }
 .path-chrono { color: #f2b35e; }
 #d-step.hurry { color: #ef8a6b; font-weight: 700; animation: pop 0.4s ease infinite alternate; }
+.d-chip.key { min-width: 92px; border-style: dashed; }
+.d-chip.key.ok { border-style: solid; }

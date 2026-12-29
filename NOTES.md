@@ -146,3 +146,9 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 ## Analyses des morceaux et chrono (déc. 2026)
 - `C.ANALYSES[id]` : 1 à 2 phrases par défi morceau, écrites **en degrés** (restent justes sur une vidéo transposée). Affichées (« Pourquoi ça marche ») quand le morceau est trouvé ou la grille montrée.
 - Chrono : plan `{id, chrono: 60}` sur les étapes de type chord/degree déjà ouvertes (bouton « ⏱ chrono » du parcours). Rounds illimités, passage auto en 350 ms (même après une erreur), arrêt à 0 s ; ne compte pas pour valider l'étape. Records dans `data.chrono[étape]` (fusion : le max), badge « Réflexe » à 15.
+
+## Défis morceaux : la vidéo d'abord, la tonalité avant les accords (29/12/2026)
+- Le mode vidéo est le mode principal (▶ vidéo en premier, puces du parcours, accueil, bilan) ; le synthé reste en secours. En cours de défi : « 🎹 Au synthé » / « ▶ Sur la vidéo » sans perdre ce qui est trouvé.
+- Étape 1 : trouver la maison. Une note seule (tonique ou celle du relatif) donne un retour positif ; l'accord de la tonique, ou celui du relatif (même gamme), valide. Mauvaise couleur ou autre tonalité : message après 450 ms, compté comme essai. Sur la vidéo, une autre tonalité propose « Ma version est en X » (reprise transposée) ; « ↺ Tonalité » pour revenir en arrière.
+- La tonalité n'est plus jamais donnée d'office (ni au synthé niveau 1, ni sur la boussole). Indices de l'étape 1 : écouter la fin de la boucle, puis la tonique, puis la tonalité. Indices des accords : degré, nom, touches.
+- Logique : `keyAnswer`, `relativeOf` dans js/challenges.js, testés.

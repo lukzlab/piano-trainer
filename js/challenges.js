@@ -5,8 +5,8 @@ import { voiceAll, matches } from './jazz.js';
 import { parseChord } from './examples.js';
 
 export const LEVELS = [
-  { n: 1, title: 'Les quatre accords', sub: 'I, IV, V et vi. Au synthé, la tonalité est donnée.' },
-  { n: 2, title: 'Tonalité à trouver', sub: 'Le iii, le mineur, les basses qui descendent : à toi de trouver la maison.' },
+  { n: 1, title: 'Les quatre accords', sub: 'I, IV, V et vi : les accords les plus courants.' },
+  { n: 2, title: 'Mineur et basses qui bougent', sub: 'Le iii, les morceaux en mineur, les basses qui descendent.' },
   { n: 3, title: 'Couleurs jazz et emprunts', sub: 'Accords de 7e et accords hors de la gamme.' },
 ];
 
@@ -83,6 +83,30 @@ export function offsetFromFirst(held, first) {
 }
 
 export const romanOf = (ch, key) => analyze(ch, key).roman;
+
+/** Le relatif : la tonalité qui a la même gamme (La mineur pour Do majeur, Mi♭ majeur pour Do mineur). */
+export const relativeOf = (k) => (k.mode === 'major' ? { tonic: pc(k.tonic + 9), mode: 'minor' } : { tonic: pc(k.tonic + 3), mode: 'major' });
+
+/**
+ * Première étape d'un défi : trouver la maison du morceau. Ce qu'il joue, lu par rapport à la tonalité :
+ * - une note seule : { kind: 'note' } si c'est la tonique (rel: true pour celle du relatif), sinon null (il cherche) ;
+ * - un accord : 'ok' (l'accord de la tonique, ou celui du relatif, rel: true : même gamme),
+ *   'color' (la bonne note, mais majeur au lieu de mineur ou l'inverse),
+ *   'other' (une autre tonalité : sur une reprise transposée, offset dit de combien), 'wrong' (ni majeur ni mineur).
+ */
+export function keyAnswer(held, key) {
+  const pcs = [...new Set(held.map(pc))];
+  const rel = relativeOf(key);
+  if (pcs.length === 1) return pcs[0] === key.tonic ? { kind: 'note' } : pcs[0] === rel.tonic ? { kind: 'note', rel: true } : null;
+  if (pcs.length < 3) return null;
+  const id = identifyChord(held);
+  if (!id || DIM.includes(id.quality) || id.quality === 'aug') return { kind: 'wrong' };
+  const mode = THIRD[id.quality] === 'm' ? 'minor' : 'major';
+  if (id.root === key.tonic && mode === key.mode) return { kind: 'ok' };
+  if (id.root === rel.tonic && mode === rel.mode) return { kind: 'ok', rel: true };
+  if (id.root === key.tonic) return { kind: 'color' };
+  return { kind: 'other', key: { tonic: id.root, mode }, offset: pc(id.root - (mode === key.mode ? key.tonic : rel.tonic)) };
+}
 
 /**
  * La boucle à jouer au synthé, au tempo du morceau, avec un accompagnement simple :

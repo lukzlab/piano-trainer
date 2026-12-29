@@ -1064,7 +1064,8 @@ const drillItem = (d) => (isStep(d.def) ? planKey({ id: d.def.id, inv: d.inv }) 
 const targeted = () => { const prog = store.pathProgress(); return G.targetedReview(agg().items, prog, P.currentStep(prog).id); };
 /** La séance du jour : la révision ciblée (sinon au hasard), puis l'étape en cours. */
 const todayPlan = () => P.sessionPlan(store.pathProgress(), Math.random, targeted());
-const songChip = (s, cls = 'path-song') => `<button class="${cls}" data-chal="${s.id}" data-mode="synth">🎧 ${esc(s.title)}</button>`;
+const chalMode = (s) => (s.video ? 'video' : 'synth');
+const songChip = (s, cls = 'path-song') => `<button class="${cls}" data-chal="${s.id}" data-mode="${chalMode(s)}">🎧 ${esc(s.title)}</button>`;
 
 const TABS = [['today', 'Aujourd’hui'], ['learn', 'Parcours'], ['defis', 'Défis morceaux'], ['songs', 'Mes morceaux'], ['progres', 'Progrès']];
 
@@ -1175,7 +1176,7 @@ function renderToday() {
         <b>Étape ${cur.n} · ${esc(cur.title)}</b>
         <span class="bar"><i style="width:${Math.round((100 * doneSteps) / total)}%"></i></span>
         <small>${doneSteps} étape${doneSteps > 1 ? 's' : ''} validée${doneSteps > 1 ? 's' : ''} sur ${total}</small></button>
-      <button class="today-card" data-chal="${ch.id}" data-mode="synth"><span class="h2">Défi morceau</span>
+      <button class="today-card" data-chal="${ch.id}" data-mode="${chalMode(ch)}"><span class="h2">Défi morceau</span>
         <b>${esc(ch.title)}</b><small>${chReady ? `Prêt pour toi : tu as validé l’étape ${chStep.n}` : `Niveau ${ch.level} · retrouve ses accords à l’oreille`}</small></button>
       ${last ? `<button class="today-card" data-open="${last.id}"><span class="h2">Reprendre</span><b>${esc(last.title)}</b>
         <small>${allChords(last).length} accords relevés</small></button>`
@@ -1973,8 +1974,7 @@ function drillWheel() {
   }
   if (!d.data) return;
   if (d.def.id === 'releve') {
-    const lvl1 = C.songById(d.song).level === 1 && d.mode === 'synth';
-    const known = d.done || d.hint || lvl1 || d.offset !== null && d.mode === 'video';
+    const known = d.done || d.keyFound;
     el.innerHTML = renderWheel({ key: known ? d.data.key : null, live: state.live, path: d.data.chords.slice(0, d.done ? undefined : d.step), fr: fr() });
     return;
   }
@@ -2031,7 +2031,7 @@ function finishDrills() {
     <div class="d-actions"><button class="btn primary" id="d-home">Retour à l’accueil</button>
       <button class="btn" id="d-again">${full ? 'Refaire une séance' : 'Recommencer'}</button></div>`;
   $('#d-home').onclick = () => { location.hash = '#/'; };
-  $('#d-card').querySelectorAll('[data-chal]').forEach((b) => { b.onclick = () => startDrills([{ id: 'releve', song: b.dataset.chal, mode: 'synth' }], true); });
+  $('#d-card').querySelectorAll('[data-chal]').forEach((b) => { b.onclick = () => startDrills([{ id: 'releve', song: b.dataset.chal, mode: b.dataset.mode }], true); });
   $('#d-again').onclick = () => startDrills(d.solo ? d.plan : todayPlan(), d.solo);
   renderKeys();
   const el = $('#wheel');
@@ -2049,14 +2049,14 @@ function renderChallengesCard() {
   const done = store.challenges();
   const firstOpen = (C.SONGS.find((s) => !done[s.id]?.synth && !done[s.id]?.video) || C.SONGS[0]).level;
   return `<div class="chal-wrap">
-  <div class="chal-sub">Retrouve à l’oreille les accords d’un extrait connu. <b>🎹</b> : l’appli le joue au synthé, en boucle. <b>▶ vidéo</b> : tu l’écoutes sur la vraie vidéo.</div>
+  <div class="chal-sub">Écoute un extrait connu, trouve d’abord sa tonalité, puis ses accords, à l’oreille. <b>▶ vidéo</b> : sur le vrai morceau, le meilleur entraînement. <b>🎹</b> : l’appli le joue au synthé, si la vidéo ne passe pas.</div>
   ${C.LEVELS.map((l) => { const all = C.SONGS.filter((s) => s.level === l.n); const got = all.filter((s) => done[s.id]?.synth || done[s.id]?.video).length; return `<details class="chal-level" ${l.n === firstOpen ? 'open' : ''}><summary class="chal-lt"><b>Niveau ${l.n} · ${esc(l.title)} <em>${got}/${all.length}</em></b><span>${esc(l.sub)}</span></summary>
     ${C.SONGS.filter((s) => s.level === l.n).map((s) => {
       const d = done[s.id] || {};
       const ready = G.songReady(s.id, store.pathProgress()), u = G.songUnlock(s.id);
       return `<div class="chal-row"><span class="chal-t">${esc(s.title)} <small>${esc(s.artist)}${ready ? ' · <b class="chal-ready">prêt pour toi</b>' : ` · après l’étape ${u.n}`}</small></span>
-        <button class="btn small ${d.synth ? 'okb' : ''}" data-chal="${s.id}" data-mode="synth" title="L’appli joue la boucle au synthé">🎹${d.synth ? ' ✓' : ''}</button>
-        ${s.video ? `<button class="btn small ${d.video ? 'okb' : ''}" data-chal="${s.id}" data-mode="video" title="Sur la vraie vidéo">▶ vidéo${d.video ? ' ✓' : ''}</button>` : '<span class="chal-none"></span>'}</div>`;
+        ${s.video ? `<button class="btn small ${d.video ? 'okb' : 'primary'}" data-chal="${s.id}" data-mode="video" title="Sur la vraie vidéo">▶ vidéo${d.video ? ' ✓' : ''}</button>` : '<span class="chal-none"></span>'}
+        <button class="btn small ${d.synth ? 'okb' : ''}" data-chal="${s.id}" data-mode="synth" title="L’appli joue la boucle au synthé">🎹${d.synth ? ' ✓' : ''}</button></div>`;
     }).join('')}</details>`; }).join('')}</div>`;
 }
 
@@ -2082,6 +2082,9 @@ function startChallengeRound(d) {
   d.offset = d.mode === 'synth' ? 0 : null;
   d.found = [];
   d.looping = false;
+  d.keyFound = false;
+  d.khint = 0;
+  d.alt = null;
   const box = $('.drill-wheel');
   box.classList.toggle('video', d.mode === 'video');
   if (d.mode === 'video') {
@@ -2126,7 +2129,7 @@ function showChallengeFinder(again = false) {
     const st = store.settings();
     (st.challengeVideos ||= {})[song.id] = v.id;
     store.save();
-    d.offset = null; d.data = d.base; d.step = 0; d.found = []; d.msg = '';
+    d.offset = null; d.data = d.base; d.step = 0; d.found = []; d.msg = ''; d.keyFound = false; d.alt = null;
     mountChallengeVideo(v.id);
     renderDrill();
   });
@@ -2149,17 +2152,9 @@ function challengeNotes(kind) {
   if (d.done || !d.data) return;
   const held = state.held;
   if (state.plays <= state.armedAt || kind === 'off') return;
+  if (!d.keyFound) { challengeKeyNotes(held); return; }
   const target = d.data.chords[d.step];
-  let ok = d.offset !== null && C.same(held, target);
-  if (d.offset === null && d.step === 0) {
-    const k = C.offsetFromFirst(held, d.base.chords[0]);
-    if (k !== null) {
-      d.offset = k;
-      d.data = C.transposeChallenge(d.base, k);
-      ok = true;
-      if (k) toast('Ta version est en ' + T.keyName(d.data.key, fr()));
-    }
-  }
+  const ok = C.same(held, target);
   clearTimeout(d.wrongT);
   if (ok) {
     d.found.push(d.step);
@@ -2168,7 +2163,7 @@ function challengeNotes(kind) {
     d.msg = '';
     showKeys(null);
     if (d.step >= d.data.chords.length) { challengeSuccess(); return; }
-    if (d.hint >= 4) showKeys(J.voice(d.data.chords[d.step]), d.data.chords[d.step], d.data.key);
+    if (d.hint >= 3) showKeys(J.voice(d.data.chords[d.step]), d.data.chords[d.step], d.data.key);
     renderDrill();
     return;
   }
@@ -2177,22 +2172,97 @@ function challengeNotes(kind) {
       const ch = T.identifyChord(midi.heldNotes());
       if (!ch || d.done || state.view !== 'drill') return;
       d.tries++;
-      const known = d.offset !== null || d.hint;
       const k = d.data.key;
-      const c = known ? T.nameInKey(ch, k) : ch;
+      const c = T.nameInKey(ch, k);
       d.msg = `Tu joues ${nmIn(c, k)} : ce n’est pas l’accord n°${d.step + 1}.`
-        + (known && T.analyze(c, k).kind === 'diatonique' ? ` (C’est le ${esc(T.analyze(c, k).roman)} de ${esc(T.keyName(k, fr()))}.)` : '')
-        + (d.step === 0 && d.offset === null ? ' Le premier accord est souvent la maison : écoute où la musique se pose.' : '');
+        + (T.analyze(c, k).kind === 'diatonique' ? ` (C’est le ${esc(T.analyze(c, k).roman)} de ${esc(T.keyName(k, fr()))}.)` : '');
       renderDrill();
     }, 450);
   }
+}
+
+const scaleOf = (k) => T.scaleNoteNames({ key: k, harmonic: false, pcs: T.SCALES[k.mode].map((x) => T.pc(k.tonic + x)) }, fr()).join(' ');
+const keyIn = (k) => esc(T.keyName(k, fr()));
+
+/** Première étape du défi : trouver la maison (la tonalité) avant les accords. */
+function challengeKeyNotes(held) {
+  const d = state.drill;
+  const key = d.base.key;
+  const a = C.keyAnswer(held, key);
+  clearTimeout(d.wrongT);
+  if (!a) return;
+  const origin = d.mode === 'video' ? ' de la version d’origine' : '';
+  if (a.kind === 'note') {
+    d.msg = a.rel
+      ? `Cette note peut servir de maison${origin} ✓ Joue maintenant son accord : majeur ou mineur ?`
+      : `Oui, c’est la note de la maison${origin} ✓ Joue maintenant son accord : majeur ou mineur ?`;
+    renderDrill();
+    return;
+  }
+  if (a.kind === 'ok') { challengeKeyFound(0, a.rel); return; }
+  d.wrongT = setTimeout(() => {
+    const b = C.keyAnswer(midi.heldNotes(), key);
+    if (!b || b.kind === 'ok' || b.kind === 'note' || d.keyFound || d.done || state.view !== 'drill') return;
+    d.tries++;
+    if (b.kind === 'color') d.msg = 'Bonne note de départ, mais pas la bonne couleur : essaie l’autre, majeur ↔ mineur.';
+    else if (b.kind === 'wrong') d.msg = 'La maison est un accord majeur ou mineur. Écoute la note où la musique se pose, puis cherche son accord.';
+    else if (d.mode === 'video') {
+      d.alt = b;
+      d.msg = `Ce n’est pas la tonalité de la version d’origine. Écoute encore où la musique se pose. Si ta vidéo est une reprise transposée, elle peut être en ${keyIn(b.key)} : dis-le avec le bouton.`;
+    } else d.msg = `Tu joues ${keyIn(b.key)} : ce n’est pas la maison. Écoute la fin de la boucle, là où la musique se repose.`;
+    renderDrill();
+  }, 450);
+}
+
+function challengeKeyFound(offset, rel = false, given = false) {
+  const d = state.drill;
+  clearTimeout(d.wrongT);
+  d.offset = offset;
+  d.data = offset ? C.transposeChallenge(d.base, offset) : d.base;
+  d.keyFound = true;
+  d.alt = null;
+  d.step = 0;
+  d.found = [];
+  state.armedAt = state.plays;
+  showKeys(null);
+  const k = d.data.key;
+  d.msg = (given ? `La maison : <b>${keyIn(k)}</b>.`
+    : rel ? `✓ Tu as joué ${keyIn(C.relativeOf(k))}, son relatif : c’est la même gamme. La grille se lit en <b>${keyIn(k)}</b>.`
+    : `✓ Trouvé : la maison est <b>${keyIn(k)}</b>.`)
+    + ` Sa gamme : ${esc(scaleOf(k))}. Maintenant, les accords : presque tous sont faits de ces notes.`;
+  renderDrill(); renderKeys();
+}
+
+/** Changer d'écoute en cours de défi : vidéo ↔ synthé, sans perdre ce qui est trouvé. */
+function setChallengeMode(m) {
+  const d = state.drill;
+  stopLoop();
+  if (state.player) { state.player.destroy(); state.player = null; }
+  d.mode = m;
+  const box = $('.drill-wheel');
+  box.classList.toggle('video', m === 'video');
+  if (m === 'video') {
+    const vid = (store.settings().challengeVideos || {})[d.song];
+    if (vid) mountChallengeVideo(vid); else showChallengeFinder();
+    renderDrill();
+  } else {
+    box.innerHTML = '<div class="wheel-box" id="wheel"></div>';
+    challengeLoop();
+  }
+}
+
+function challengeKeyReset() {
+  const d = state.drill;
+  Object.assign(d, { keyFound: false, offset: null, data: d.base, step: 0, found: [], alt: null, msg: 'Retrouve la maison de ta version : joue l’accord où la musique se pose.' });
+  showKeys(null);
+  renderDrill(); renderKeys();
 }
 
 function challengeSuccess() {
   const d = state.drill;
   d.done = true;
   d.ok++;
-  const clean = d.tries === 0 && d.hint < 3;
+  const clean = d.tries === 0 && d.hint < 2 && d.khint < 2;
   if (clean) d.first++;
   gain({ clean, key: d.data.key, xp: clean ? G.XP.songClean : G.XP.songSolved });
   stopLoop();
@@ -2207,12 +2277,20 @@ function challengeSuccess() {
 
 function challengeHint() {
   const d = state.drill;
+  if (!d.keyFound) {
+    d.khint++;
+    const k = d.base.key;
+    if (d.khint === 1) d.msg = 'Écoute la fin de la boucle : la musique s’y pose, comme un point final. Cherche d’abord la note grave de ce moment, puis son accord.';
+    else if (d.khint === 2) d.msg = `La note de la maison${d.mode === 'video' ? ' (version d’origine)' : ''} : <b>${esc(T.spell(k.tonic, k, fr()))}</b>. Majeur ou mineur ? Joue les deux, écoute lequel colle.`;
+    else { challengeKeyFound(0, false, true); return; }
+    renderDrill();
+    return;
+  }
   d.hint++;
   const k = d.data.key;
   const c = d.data.chords[d.step];
-  if (d.hint === 1) d.msg = `Tonalité ${d.offset === null && d.mode === 'video' ? 'de la version d’origine' : ''} : <b>${esc(T.keyName(k, fr()))}</b>. ${d.data.chords.length} accords à trouver.`;
-  else if (d.hint === 2) d.msg = `L’accord n°${d.step + 1} est le <b>${esc(C.romanOf(c, k))}</b> de ${esc(T.keyName(k, fr()))}.`;
-  else if (d.hint === 3) d.msg = `L’accord n°${d.step + 1}, c’est ${nmIn(c, k)}.`;
+  if (d.hint === 1) d.msg = `L’accord n°${d.step + 1} est le <b>${esc(C.romanOf(c, k))}</b> de ${esc(T.keyName(k, fr()))}.`;
+  else if (d.hint === 2) d.msg = `L’accord n°${d.step + 1}, c’est ${nmIn(c, k)}.`;
   else { showKeys(J.voice(c), c, k); d.msg = `Ses touches sont allumées : ${notesIn(c, k)}.`; }
   renderDrill(); renderKeys();
 }
@@ -2221,6 +2299,8 @@ function challengeSkip() {
   const d = state.drill;
   if (!d.done) gain({ clean: false, solved: false, key: d.data.key });
   d.done = true;
+  d.keyFound = true;
+  if (d.offset === null) d.offset = 0;
   stopLoop();
   const k = d.data.key;
   d.msg = `La grille : ${d.data.chords.map((c) => `${nmIn(c, k)} <i class="r">${esc(C.romanOf(c, k))}</i>`).join(' – ')}.` + whyHtml(d.song);
@@ -2240,28 +2320,32 @@ function renderChallenge() {
   const song = C.songById(d.song);
   const lv = C.LEVELS[song.level - 1];
   const k = d.data.key;
-  const showKey = d.done || d.hint || (d.mode === 'synth' && song.level === 1) || (d.mode === 'video' && d.offset !== null);
+  const showKey = d.done || d.keyFound;
   $('#d-title').textContent = 'Défi · ' + song.title;
   $('#d-step').textContent = `Niveau ${song.level} · ${d.mode === 'synth' ? 'au synthé' : 'sur la vidéo'}`;
   $('#d-dots').innerHTML = '';
-  const chips = d.data.chords.map((c, i) => {
+  const keyChip = `<span class="d-chip key ${showKey ? 'ok' : 'cur'}"><b>${showKey ? keyIn(k) : '?'}</b><i>🏠 tonalité</i></span>`;
+  const chips = keyChip + d.data.chords.map((c, i) => {
     const got = i < d.step || d.done;
-    return `<span class="d-chip ${got ? 'ok' : i === d.step ? 'cur' : ''}"><b>${got ? esc(T.chordName(c, k, fr())) : '?'}</b><i>${got && showKey ? esc(C.romanOf(c, k)) : i + 1}</i></span>`;
+    return `<span class="d-chip ${got ? 'ok' : d.keyFound && i === d.step ? 'cur' : ''}"><b>${got ? esc(T.chordName(c, k, fr())) : '?'}</b><i>${got && showKey ? esc(C.romanOf(c, k)) : i + 1}</i></span>`;
   }).join('');
-  const task = d.mode === 'synth'
-    ? 'L’appli joue l’extrait en boucle. Trouve ses accords au clavier, dans l’ordre : chaque accord juste se dévoile. La couleur suffit (Am7 compte pour Am).'
-    : 'Lance la vidéo et trouve les accords de la boucle au clavier, dans l’ordre. Commence par le premier accord : il règle la tonalité de ta version.';
+  const listen = d.mode === 'synth' ? 'L’appli joue l’extrait en boucle.' : 'Lance la vidéo.';
+  const task = !d.keyFound && !d.done
+    ? `${listen} 1) Trouve la maison : la note puis l’accord où la musique se pose, majeur ou mineur. Une note seule suffit pour vérifier la tonique.`
+    : `${listen} 2) Trouve ses accords au clavier, dans l’ordre : chaque accord juste se dévoile. La couleur suffit (Am7 compte pour Am).`;
   const vplay = d.mode === 'video' && state.player ? `<button class="btn" data-da="vplay">${state.player.playing() ? '❚❚ Pause' : '▶ Lecture'}</button><button class="btn" data-da="vback">⏪ 5 s</button>` : '';
   const actions = d.done
     ? `<button class="btn primary" data-da="cnext">Morceau suivant →</button>
        <button class="btn" data-da="csave">＋ Ajouter à mes morceaux</button>
        ${d.mode === 'synth' ? '<button class="btn" data-da="cloop">▶ Réécouter</button>' : vplay}`
     : `${d.mode === 'synth' ? `<button class="btn" data-da="cloop">${d.looping ? '⏸ Arrêter la boucle' : '▶ Écouter la boucle'}</button>` : vplay}
+       ${d.alt && !d.keyFound && d.mode === 'video' ? `<button class="btn" data-da="calt">Ma version est en ${keyIn(d.alt.key)}</button>` : ''}
        <button class="btn" data-da="chint">💡 Indice</button>
        <button class="btn ghost" data-da="cskip">Voir la grille</button>
-       ${d.mode === 'video' ? '<button class="btn ghost" data-da="cvid">Autre vidéo</button>' : ''}`;
+       ${d.mode === 'video' && d.keyFound ? '<button class="btn ghost" data-da="ckeyreset">↺ Tonalité</button>' : ''}
+       ${d.mode === 'video' ? '<button class="btn ghost" data-da="cvid">Autre vidéo</button><button class="btn ghost" data-da="csynth">🎹 Au synthé</button>' : song.video ? '<button class="btn ghost" data-da="cvideo">▶ Sur la vidéo</button>' : ''}`;
   $('#d-card').innerHTML = `<div class="d-intro"><b>Consigne :</b> ${esc(task)}</div>
-    <div class="d-key">${esc(lv.title)}${showKey ? ' · ' + esc(T.keyName(k, fr())) : ' · tonalité à trouver'}</div>
+    <div class="d-key">${esc(lv.title)}${showKey ? ' · ' + keyIn(k) : ' · tonalité à trouver'}</div>
     <div class="d-big">${esc(song.title)} <span class="d-arrow">${esc(song.artist)}</span></div>
     <div class="d-chips">${chips}</div>
     <div class="d-msg ${d.done ? 'ok' : ''}">${d.msg || ''}</div>
@@ -2272,6 +2356,8 @@ function renderChallenge() {
       cloop: () => (d.looping ? (stopLoop(), renderDrill()) : challengeLoop()),
       chint: challengeHint, cskip: challengeSkip, cnext: () => startDrills([{ id: 'releve', song: nextChallenge(d.song, d.mode).id, mode: d.mode }], true),
       csave: challengeToSong, cvid: () => showChallengeFinder(true),
+      calt: () => challengeKeyFound(d.alt.offset), ckeyreset: challengeKeyReset,
+      csynth: () => setChallengeMode('synth'), cvideo: () => setChallengeMode('video'),
       vplay: () => state.player && state.player.toggle(), vback: () => state.player && state.player.seek(state.player.time() - 5),
     })[b.dataset.da]();
   });
