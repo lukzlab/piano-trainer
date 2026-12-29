@@ -136,3 +136,9 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 - `api/sync.js` + `js/sync.js` : code personnel de 16 caractères (généré sur l'appareil), stocké côté serveur sous `sha256(code)` dans Upstash Redis (offre gratuite). Synchro à l'ouverture, 8 s après un changement, en quittant l'appli. Sans stockage relié, l'API répond 503 et l'appli dit « pas encore activée ».
 - **Pour activer** : Vercel → projet piano-trainer → Storage → Upstash for Redis (Free) → Connect to project ; Vercel ajoute `KV_REST_API_URL` et `KV_REST_API_TOKEN`, puis redéployer.
 - Interface : onglet « Progrès » (niveau, anneau du jour, boussole de maîtrise, badges, appareils), anneau dans la séance du jour et dans la barre des exercices, « +points » qui s'envole, annonces avec petite fanfare (réglage « Sons de réussite »), bilan de séance avec points gagnés.
+
+## Révisions ciblées et lien parcours → morceaux (déc. 2026)
+- Chaque réponse d'une étape est comptée par exercice et tonalité : `stats[appareil].items["degres|11M"] = {ok, miss}` (avec `~inv` pour le sens inverse).
+- `G.targetedReview(items, progress, étapeEnCours)` choisit l'exercice qui accroche le plus (hors étape en cours) et jusqu'à 3 tonalités → `{id, inv?, rounds: 5, review: true, focus: [keys]}`. La séance du jour la met à la place de la révision au hasard ; bouton « 🎯 Révision ciblée » dans Progrès.
+- `focus` passe par `startStep(..., focus)` → `ctx.focus` → `pool()` ne tire que ces tonalités (au moins 2, pour les exercices qui changent de tonalité).
+- `G.songStep(song)` : l'étape après laquelle un morceau est jouable (I-IV-V → fonctions ; + vi/ii/iii → quatre ; basse renversée → basse ; 7e → septiemes ; mineur → mineur ; hors gamme → defis ; on garde la plus avancée). Affiché sous chaque étape du parcours, dans le bilan quand l'étape est validée, en tag dans Défis morceaux, et l'accueil propose `G.nextSong()`.

@@ -125,10 +125,10 @@ function addXp(entry) {
 }
 
 /** Une réponse : des points selon qu'elle est juste du premier coup, et la série en cours. */
-function gain({ clean, solved = true, key = null, xp }) {
+function gain({ clean, solved = true, key = null, xp, step = null }) {
   state.combo = clean ? (state.combo || 0) + 1 : 0;
   const pts = !solved ? 0 : xp ?? G.roundXp(clean, state.combo, !!state.drill?.daily);
-  addXp({ xp: pts, clean, solved, key, combo: state.combo });
+  addXp({ xp: pts, clean, solved, key, combo: state.combo, step });
   if (pts) floatXp(pts);
   return pts;
 }
@@ -1058,6 +1058,14 @@ const defOf = (id) => (id === 'releve' ? RELEVE : D.drillById(id) || P.stepById(
 const isStep = (def) => !!(def && P.stepById(def.id));
 const planKey = (x) => x.id + (x.inv ? P.INV : '');
 
+/** L'exercice suivi pour les révisions ciblées : l'étape, dans un sens. */
+const drillItem = (d) => (isStep(d.def) ? planKey({ id: d.def.id, inv: d.inv }) : null);
+/** Ce qui accroche, à réviser en priorité (null si rien). */
+const targeted = () => { const prog = store.pathProgress(); return G.targetedReview(agg().items, prog, P.currentStep(prog).id); };
+/** La séance du jour : la révision ciblée (sinon au hasard), puis l'étape en cours. */
+const todayPlan = () => P.sessionPlan(store.pathProgress(), Math.random, targeted());
+const songChip = (s, cls = 'path-song') => `<button class="${cls}" data-chal="${s.id}" data-mode="synth">🎧 ${esc(s.title)}</button>`;
+
 const TABS = [['today', 'Aujourd’hui'], ['learn', 'Parcours'], ['defis', 'Défis morceaux'], ['songs', 'Mes morceaux'], ['progres', 'Progrès']];
 
 /** Progrès : niveau, objectif du jour, boussole de maîtrise, badges, appareils. */
@@ -1096,6 +1104,7 @@ function renderProgress() {
       <div class="h2">Ta boussole · les tonalités que tu maîtrises</div>
       <div class="wheel-box mastery">${renderWheel({ key: null, live: null, fr: fr(), mastery: ms, center: { name: String(worked), sub: 'sur 24' } })}</div>
       <div class="ms-legend">${G.MASTERY_LABELS.map((l, i) => `<span><i class="ms${i}"></i>${l}</span>`).join('')}</div>
+      ${(() => { const tg = targeted(); return tg ? `<div class="pg-target"><button class="btn primary" id="b-target">🎯 Révision ciblée · ${esc(P.stepById(tg.id).title)}${tg.inv ? ' · à l’envers' : ''}</button><small>5 exercices en ${esc(tg.focus.map((k) => T.keyName(k, fr())).join(', '))}</small></div>` : ''; })()}
       <div class="pg-weak">${weak.length ? 'À renforcer : ' + weak.map((k) => `<b>${esc(T.keyName(k, fr()))}</b>`).join(', ') + '. Elles reviennent dans tes séances au fil du cercle.' : worked ? 'Rien à rattraper pour l’instant : continue d’avancer sur le cercle.' : 'Chaque exercice réussi éclaire sa tonalité. Les tonalités s’allument au fil des séances.'}</div>
     </div>
   </div>`;
@@ -1151,7 +1160,8 @@ function renderToday() {
   const cur = P.currentStep(prog);
   const doneSteps = P.STEPS.filter((s) => s.kind !== 'drills' && prog[s.id]?.validated).length;
   const total = P.STEPS.filter((s) => s.kind !== 'drills').length;
-  const ch = C.SONGS.find((x) => !store.challenges()[x.id]?.synth) || C.SONGS[0];
+  const ch = G.nextSong(prog, store.challenges());
+  const chReady = G.songReady(ch.id, prog), chStep = G.songUnlock(ch.id);
   const last = [...store.songs()].sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))[0];
   const dc = G.dailyChallenge(D.dayOf(), prog), dd = P.stepById(dc.id);
   const ddone = agg().days[D.dayOf()]?.daily;
@@ -1166,7 +1176,7 @@ function renderToday() {
         <span class="bar"><i style="width:${Math.round((100 * doneSteps) / total)}%"></i></span>
         <small>${doneSteps} étape${doneSteps > 1 ? 's' : ''} validée${doneSteps > 1 ? 's' : ''} sur ${total}</small></button>
       <button class="today-card" data-chal="${ch.id}" data-mode="synth"><span class="h2">Défi morceau</span>
-        <b>${esc(ch.title)}</b><small>Niveau ${ch.level} · retrouve ses accords à l’oreille</small></button>
+        <b>${esc(ch.title)}</b><small>${chReady ? `Prêt pour toi : tu as validé l’étape ${chStep.n}` : `Niveau ${ch.level} · retrouve ses accords à l’oreille`}</small></button>
       ${last ? `<button class="today-card" data-open="${last.id}"><span class="h2">Reprendre</span><b>${esc(last.title)}</b>
         <small>${allChords(last).length} accords relevés</small></button>`
         : '<button class="today-card" data-go="songs"><span class="h2">Mes morceaux</span><b>Étudier une vidéo</b><small>Cherche un morceau et relève ses accords</small></button>'}
@@ -1193,15 +1203,29 @@ function renderSessionCard() {
   const prog = store.pathProgress();
   const cur = P.currentStep(prog);
   const review = P.STEPS.some((s) => s.kind !== 'drills' && s.id !== cur.id && prog[s.id]?.validated);
+  const tg = targeted();
   return `<div class="session-card">
     <div class="session-top"><div class="h2">Séance du jour · une dizaine de minutes</div>
       <div class="goal-ring" title="Objectif du jour : ${goal()} points">${ring(todayXp() / goal(), 64, 7)}<span><b>${todayXp()}</b>/${goal()}</span></div></div>
     <div class="session-title">${done ? 'Faite aujourd’hui ✓' : esc(cur.n + '. ' + cur.title)}</div>
-    <div class="session-sub">${review ? 'Une révision rapide d’une étape validée, puis ' : ''}${cur.kind === 'drills' ? 'les trois défis.' : 'l’étape ' + cur.n + ' : ' + esc(cur.goal.charAt(0).toLowerCase() + cur.goal.slice(1))}</div>
+    <div class="session-sub">${tg ? `Une révision ciblée sur ce qui accroche (${esc(tg.focus.map((k) => T.keyName(k, fr())).join(', '))}), puis ` : review ? 'Une révision rapide d’une étape validée, puis ' : ''}${cur.kind === 'drills' ? 'les trois défis.' : 'l’étape ' + cur.n + ' : ' + esc(cur.goal.charAt(0).toLowerCase() + cur.goal.slice(1))}</div>
     <div class="session-days" aria-label="14 derniers jours">${D.lastDays(h).map((d) => `<i class="${d.state}" title="${d.day}"></i>`).join('')}</div>
     <div class="session-streak">${weekLine(h, n)}</div>
     <div class="session-actions"><button class="btn primary" id="b-session">${done ? 'Refaire une séance' : 'Commencer'}</button></div>
   </div>`;
+}
+
+/** Sous une étape : les morceaux qu'elle rend jouables (à faire si elle est validée, à débloquer sinon). */
+function pathSongs(s, e) {
+  const list = G.songsForStep(s.id, store.challenges());
+  if (!list.length) return '';
+  const done = store.challenges();
+  const open = list.filter((x) => !done[x.id]?.synth && !done[x.id]?.video);
+  if (e?.validated || (s.id === 'defis' && G.songReady(list[0].id, store.pathProgress()))) {
+    return open.length ? `<div class="path-songs"><span>Mets-le en pratique :</span>${open.slice(0, 3).map((x) => songChip(x)).join('')}</div>`
+      : `<div class="path-songs"><span>🎧 Ses ${list.length} morceau${list.length > 1 ? 'x' : ''} sont relevé${list.length > 1 ? 's' : ''} ✓</span></div>`;
+  }
+  return `<div class="path-songs locked"><span>🔒 Débloque ${list.length} morceau${list.length > 1 ? 'x' : ''} : ${esc(list.slice(0, 3).map((x) => x.title).join(', '))}${list.length > 3 ? '…' : ''}</span></div>`;
 }
 
 /** Le parcours : la liste des étapes, chacune jouable seule, dans les deux sens. */
@@ -1217,7 +1241,7 @@ function renderPathCard() {
     const inv = P.canReverse(s)
       ? `<button class="path-inv ${ei?.validated ? 'ok' : ''}" data-inv="${s.id}" title="À l’envers : des notes sont jouées, tu dis ce que c’est">⇄ à l’envers${ei?.validated ? ' ✓' : ei ? ' · ' + ei.best + ' %' : ''}</button>` : '';
     return `<div class="path-row"><button class="path-step ${st}" data-step="${s.id}"><span class="ps-n">${st === 'ok' ? '✓' : s.n}</span>
-      <span class="ps-t">${esc(s.title)}${meta ? `<small>${esc(meta)}</small>` : ''}</span></button>${inv}</div>`;
+      <span class="ps-t">${esc(s.title)}${meta ? `<small>${esc(meta)}</small>` : ''}</span></button>${inv}${pathSongs(s, e)}</div>`;
   }).join('');
   return `<div class="path-card">
     <div class="h2">Le parcours</div>
@@ -1227,7 +1251,8 @@ function renderPathCard() {
 }
 
 function bindSessionCard() {
-  if ($('#b-session')) $('#b-session').onclick = () => startDrills(P.sessionPlan(store.pathProgress()), false);
+  if ($('#b-session')) $('#b-session').onclick = () => startDrills(todayPlan(), false);
+  if ($('#b-target')) $('#b-target').onclick = () => { const tg = targeted(); if (tg) startDrills([tg], true); };
   if ($('#b-daily')) $('#b-daily').onclick = () => startDrills([G.dailyChallenge(D.dayOf(), store.pathProgress())], true);
   app.querySelectorAll('[data-inv]').forEach((b) => { b.onclick = () => startDrills([{ id: b.dataset.inv, inv: true }], true); });
   app.querySelectorAll('[data-step]').forEach((b) => {
@@ -1244,7 +1269,7 @@ function startDrills(plan, solo) {
 function openDrills() {
   const keep = state.drill;
   leaveSong();
-  state.drill = keep || { plan: P.sessionPlan(store.pathProgress()), solo: false, i: -1, results: {} };
+  state.drill = keep || { plan: todayPlan(), solo: false, i: -1, results: {} };
   state.view = 'drill';
   state.scaleMode = false;
   state.live = null;
@@ -1290,12 +1315,13 @@ function nextDrill() {
   d.rounds = it.rounds || d.def.rounds;
   d.review = !!it.review;
   d.daily = !!it.daily;
+  d.focus = it.focus || null;
   d.inv = !!it.inv;
   d.song = it.song; d.mode = it.mode;
   d.round = -1; d.ok = 0; d.first = 0; d.last = null; d.ctx = null; d.lesson = false;
   if (isStep(d.def)) {
     const e = store.pathProgress()[d.def.id];
-    d.ctx = P.startStep(d.def, e?.sessions || 0);
+    d.ctx = P.startStep(d.def, e?.sessions || 0, Math.random, it.focus || null);
     if (!e && !d.review && !d.inv && !d.daily) { openLesson(); return; } // première fois : la leçon d'abord
   }
   if (d.def.id === 'mystere') d.ctx = D.mysteryKey();
@@ -1616,7 +1642,7 @@ function drillSuccess(res = {}) {
   d.ok++;
   const clean = d.tries === 0 && !d.hint;
   if (clean) d.first++;
-  gain({ clean, key: d.data.key });
+  gain({ clean, key: d.data.key, step: drillItem(d) });
   d.reps = 0; d.rstep = 0;
   // Réussi du premier coup : on enchaîne tout seul, le temps de voir le ✓ (et d'entendre l'accord).
   if (clean && (d.def.kind !== 'scale' || d.inv)) {
@@ -1737,7 +1763,7 @@ function drillSkip() {
   const d = state.drill;
   const k = d.data.key;
   const def = d.def;
-  if (!d.done) gain({ clean: false, solved: false, key: k });
+  if (!d.done) gain({ clean: false, solved: false, key: k, step: drillItem(d) });
   d.done = true;
   if (d.inv) {
     const lab = d.data.choices.find((c) => c.id === d.data.answer).label;
@@ -1818,7 +1844,7 @@ function renderDrill() {
   const kn = esc(T.keyName(k, fr()));
   const step = isStep(def);
   $('#d-title').textContent = (d.daily ? 'Défi du jour · ' : '') + (step ? `Étape ${def.n} · ${def.title}` : def.title) + (d.inv ? ' · à l’envers' : '');
-  $('#d-step').textContent = (d.review ? 'Révision · ' : d.daily ? 'Points doublés · ' : '') + (d.plan.length > 1 ? `${d.i + 1}/${d.plan.length} · ` : '') + `exercice ${d.round + 1}/${d.rounds}`;
+  $('#d-step').textContent = (d.review ? (d.focus ? `Révision ciblée (${d.focus.map((k) => T.keyName(k, fr())).join(', ')}) · ` : 'Révision · ') : d.daily ? 'Points doublés · ' : '') + (d.plan.length > 1 ? `${d.i + 1}/${d.plan.length} · ` : '') + `exercice ${d.round + 1}/${d.rounds}`;
 
   let body = '';
   if (d.inv) {
@@ -1956,10 +1982,16 @@ function finishDrills() {
         <span>${r.first}/${r.of} du premier coup${verdict ? ' · ' + verdict : ''}</span></div>`;
     }).join('')}</div>
     <div class="d-sub">${newly && next ? `Prochaine étape : <b>${esc(next.n + '. ' + next.title)}</b>. ` : ''}${n ? `${n} jour${n > 1 ? 's' : ''} d’affilée. ` : ''}La régularité compte plus que la durée : à demain !</div>
+    ${(() => {
+      const ids = Object.entries(d.results).filter(([, r]) => r.newly).map(([k]) => k.replace(P.INV, ''));
+      const songs = [...new Set(ids)].flatMap((id) => G.songsForStep(id, store.challenges())).filter((x) => !store.challenges()[x.id]?.synth && !store.challenges()[x.id]?.video).slice(0, 3);
+      return songs.length ? `<div class="d-songs"><b>🎧 Mets-le en pratique</b> : retrouve ces accords dans un vrai morceau.<div>${songs.map((x) => songChip(x, 'btn')).join('')}</div></div>` : '';
+    })()}
     <div class="d-actions"><button class="btn primary" id="d-home">Retour à l’accueil</button>
       <button class="btn" id="d-again">${full ? 'Refaire une séance' : 'Recommencer'}</button></div>`;
   $('#d-home').onclick = () => { location.hash = '#/'; };
-  $('#d-again').onclick = () => startDrills(d.solo ? d.plan : P.sessionPlan(store.pathProgress()), d.solo);
+  $('#d-card').querySelectorAll('[data-chal]').forEach((b) => { b.onclick = () => startDrills([{ id: 'releve', song: b.dataset.chal, mode: 'synth' }], true); });
+  $('#d-again').onclick = () => startDrills(d.solo ? d.plan : todayPlan(), d.solo);
   renderKeys();
   const el = $('#wheel');
   if (el) el.innerHTML = '';
@@ -1977,7 +2009,8 @@ function renderChallengesCard() {
   ${C.LEVELS.map((l) => { const all = C.SONGS.filter((s) => s.level === l.n); const got = all.filter((s) => done[s.id]?.synth || done[s.id]?.video).length; return `<details class="chal-level" ${l.n === firstOpen ? 'open' : ''}><summary class="chal-lt"><b>Niveau ${l.n} · ${esc(l.title)} <em>${got}/${all.length}</em></b><span>${esc(l.sub)}</span></summary>
     ${C.SONGS.filter((s) => s.level === l.n).map((s) => {
       const d = done[s.id] || {};
-      return `<div class="chal-row"><span class="chal-t">${esc(s.title)} <small>${esc(s.artist)}</small></span>
+      const ready = G.songReady(s.id, store.pathProgress()), u = G.songUnlock(s.id);
+      return `<div class="chal-row"><span class="chal-t">${esc(s.title)} <small>${esc(s.artist)}${ready ? ' · <b class="chal-ready">prêt pour toi</b>' : ` · après l’étape ${u.n}`}</small></span>
         <button class="btn small ${d.synth ? 'okb' : ''}" data-chal="${s.id}" data-mode="synth" title="L’appli joue la boucle au synthé">🎹${d.synth ? ' ✓' : ''}</button>
         ${s.video ? `<button class="btn small ${d.video ? 'okb' : ''}" data-chal="${s.id}" data-mode="video" title="Sur la vraie vidéo">▶ vidéo${d.video ? ' ✓' : ''}</button>` : '<span class="chal-none"></span>'}</div>`;
     }).join('')}</details>`; }).join('')}</div>`;

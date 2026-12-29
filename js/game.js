@@ -4,8 +4,8 @@
 // Les compteurs sont rangés par appareil (stats[appareil]) : chaque appareil n'écrit que dans le sien,
 // si bien que deux tablettes synchronisées s'additionnent sans jamais compter deux fois la même réponse.
 
-import { STEPS, INV, canReverse } from './path.js';
-import { SONGS } from './challenges.js';
+import { STEPS, INV, canReverse, stepById } from './path.js';
+import { SONGS, makeChallenge, romanOf } from './challenges.js';
 
 // ───────────────────────── points
 
@@ -34,10 +34,10 @@ export function levelOf(xp) {
 
 // ───────────────────────── compteurs par appareil
 
-export const emptyStats = () => ({ rev: 0, days: {}, keys: {}, combo: 0 });
+export const emptyStats = () => ({ rev: 0, days: {}, keys: {}, items: {}, combo: 0 });
 
 /** Ajoute une réponse aux compteurs de cet appareil. key = {tonic, mode} ou null. */
-export function record(st, day, { xp = 0, clean = false, solved = true, key = null, combo = 0, daily = false }) {
+export function record(st, day, { xp = 0, clean = false, solved = true, key = null, combo = 0, daily = false, step = null }) {
   const d = (st.days[day] ||= { xp: 0, ok: 0, first: 0 });
   d.xp += xp;
   if (solved) d.ok++;
@@ -46,6 +46,11 @@ export function record(st, day, { xp = 0, clean = false, solved = true, key = nu
   if (key) {
     const k = (st.keys[keyId(key)] ||= { ok: 0, miss: 0 });
     if (clean) k.ok++; else k.miss++;
+    // le même compte par exercice : « Si majeur, dans les degrés » n'est pas « Si majeur, à l'oreille »
+    if (step) {
+      const it = ((st.items ||= {})[step + '|' + keyId(key)] ||= { ok: 0, miss: 0 });
+      if (clean) it.ok++; else it.miss++;
+    }
   }
   st.combo = Math.max(st.combo || 0, combo);
   st.rev = (st.rev || 0) + 1;
@@ -56,7 +61,7 @@ export const keyId = (key) => key.tonic + (key.mode === 'minor' ? 'm' : 'M');
 
 /** Additionne les appareils. */
 export function aggregate(stats = {}) {
-  const out = { xp: 0, ok: 0, first: 0, days: {}, keys: {}, combo: 0 };
+  const out = { xp: 0, ok: 0, first: 0, days: {}, keys: {}, items: {}, combo: 0 };
   for (const st of Object.values(stats)) {
     for (const [day, d] of Object.entries(st.days || {})) {
       const o = (out.days[day] ||= { xp: 0, ok: 0, first: 0 });
@@ -66,6 +71,10 @@ export function aggregate(stats = {}) {
     }
     for (const [k, v] of Object.entries(st.keys || {})) {
       const o = (out.keys[k] ||= { ok: 0, miss: 0 });
+      o.ok += v.ok || 0; o.miss += v.miss || 0;
+    }
+    for (const [k, v] of Object.entries(st.items || {})) {
+      const o = (out.items[k] ||= { ok: 0, miss: 0 });
       o.ok += v.ok || 0; o.miss += v.miss || 0;
     }
     out.combo = Math.max(out.combo, st.combo || 0);
@@ -203,4 +212,85 @@ export function dailyChallenge(day, path = {}) {
   const step = pool[h % pool.length];
   const inv = canReverse(step) && (h >> 8) % 2 === 1;
   return { id: step.id, inv, rounds: 5, daily: true };
+}
+
+// ───────────────────────── révision ciblée
+
+const parseKey = (id) => ({ tonic: parseInt(id, 10), mode: id.endsWith('m') ? 'minor' : 'major' });
+const rate = (v) => v.ok / (v.ok + v.miss);
+
+/**
+ * La révision de la séance, tournée vers ce qui accroche : l'exercice (dans un sens) où il se trompe
+ * le plus, et jusqu'à 3 tonalités où il se trompe. null s'il n'y a rien à rattraper.
+ * Sont écartés l'étape en cours (elle a déjà sa place dans la séance) et les étapes jamais ouvertes.
+ */
+export function targetedReview(items, progress, currentId = null) {
+  const by = {};
+  for (const [k, v] of Object.entries(items || {})) {
+    const [step, key] = k.split('|');
+    const id = step.replace(INV, '');
+    if (id === currentId || !progress[id] || !stepById(id)) continue;
+    if (v.ok + v.miss < 2 || mastery(v) >= 3) continue;
+    (by[step] ||= []).push({ key, v });
+  }
+  const steps = Object.entries(by).map(([step, list]) => {
+    list.sort((a, b) => rate(a.v) - rate(b.v) || b.v.miss - a.v.miss);
+    return { step, list, score: list.reduce((n, x) => n + x.v.miss - x.v.ok / 2, 0) };
+  }).sort((a, b) => b.score - a.score);
+  const best = steps[0];
+  if (!best || best.score <= 0) return null;
+  const inv = best.step.endsWith(INV);
+  return {
+    id: best.step.replace(INV, ''), rounds: 5, review: true, ...(inv ? { inv: true } : {}),
+    focus: best.list.slice(0, 3).map((x) => parseKey(x.key)),
+  };
+}
+
+// ───────────────────────── du parcours aux morceaux
+
+const DIATONIC_MAJOR = ['I', 'ii', 'iii', 'IV', 'V', 'vi'];
+
+/**
+ * L'étape du parcours après laquelle un défi morceau devient jouable : il faut savoir entendre
+ * tous ses accords. I-IV-V → « Maison, départ, tension » ; + vi (ou ii, iii) → « Les quatre accords » ;
+ * une basse renversée → « Entendre la basse » ; des 7e → « Les accords de 7e » ; le mineur → « Les accords
+ * d'une gamme mineure » ; un accord hors de la gamme → les défis.
+ */
+export function songStep(song) {
+  const ch = makeChallenge(song);
+  const romans = ch.chords.map((c) => romanOf(c, ch.key));
+  const need = [];
+  const core = romans.map((r) => r.replace(/(M7|7|ø7|°7?)$/, ''));
+  need.push(core.every((r) => ['I', 'IV', 'V'].includes(r)) ? 'fonctions' : 'quatre');
+  if (ch.chords.some((c) => c.bass !== undefined && c.bass !== c.root)) need.push('basse');
+  if (ch.chords.some((c) => !['maj', 'm'].includes(c.quality))) need.push('septiemes');
+  if (ch.key.mode === 'minor') need.push('mineur');
+  const outside = ch.key.mode === 'major'
+    ? romans.some((r) => r.includes('/') || !DIATONIC_MAJOR.includes(r.replace(/(M7|7)$/, '')))
+    : romans.some((r) => r.includes('/'));
+  if (outside) need.push('defis');
+  return need.map(stepById).sort((a, b) => b.n - a.n)[0].id;
+}
+
+const STEP_OF_SONG = Object.fromEntries(SONGS.map((s) => [s.id, songStep(s)]));
+export const songUnlock = (songId) => stepById(STEP_OF_SONG[songId]);
+const doneSong = (c) => !!(c && (c.synth || c.video));
+
+/** Les morceaux qu'une étape rend jouables, ceux pas encore réussis d'abord. */
+export function songsForStep(stepId, challenges = {}) {
+  return SONGS.filter((s) => STEP_OF_SONG[s.id] === stepId).sort((a, b) => doneSong(challenges[a.id]) - doneSong(challenges[b.id]));
+}
+
+/** Un morceau est prêt quand son étape est validée (les défis : quand l'étape 16 est atteinte). */
+export const songReady = (songId, path = {}) => {
+  const st = STEP_OF_SONG[songId];
+  return st === 'defis' ? STEPS.filter((s) => s.kind !== 'drills').every((s) => path[s.id]?.validated) : !!path[st]?.validated;
+};
+
+/** Le prochain défi morceau à proposer : prêt et pas encore réussi, sinon le plus proche à débloquer. */
+export function nextSong(path = {}, challenges = {}) {
+  const open = SONGS.filter((s) => !doneSong(challenges[s.id]));
+  return open.find((s) => songReady(s.id, path))
+    || open.sort((a, b) => songUnlock(a.id).n - songUnlock(b.id).n)[0]
+    || SONGS[0];
 }

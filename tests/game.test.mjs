@@ -98,3 +98,48 @@ test('Défi du jour : le même toute la journée, une étape déjà ouverte', ()
   const ids = new Set(Array.from({ length: 20 }, (_, i) => G.dailyChallenge('2027-01-' + String(i + 1).padStart(2, '0'), path).id));
   assert.ok(ids.size >= 2); // ça change d'un jour à l'autre
 });
+
+import { sessionPlan, startStep, makeRound, stepById } from '../js/path.js';
+import { SONGS } from '../js/challenges.js';
+
+test('Révision ciblée : l’exercice et les tonalités où il se trompe', () => {
+  const st = G.emptyStats();
+  const B = { tonic: 11, mode: 'major' }, C = { tonic: 0, mode: 'major' }, Eb = { tonic: 3, mode: 'major' };
+  for (let i = 0; i < 3; i++) G.record(st, 'd', { clean: false, key: B, step: 'degres' });
+  G.record(st, 'd', { clean: true, key: B, step: 'degres' });
+  G.record(st, 'd', { clean: false, key: Eb, step: 'degres' });
+  G.record(st, 'd', { clean: false, key: Eb, step: 'degres' });
+  for (let i = 0; i < 10; i++) G.record(st, 'd', { clean: true, key: C, step: 'degres' });
+  G.record(st, 'd', { clean: false, key: C, step: 'triades' }); // une seule erreur : pas assez pour cibler
+  const agg = G.aggregate({ A: st });
+  const progress = { degres: { sessions: 2, validated: true }, triades: { sessions: 1 } };
+  const t = G.targetedReview(agg.items, progress, 'suites');
+  assert.equal(t.id, 'degres');
+  assert.deepEqual(t.focus, [{ tonic: 3, mode: 'major' }, { tonic: 11, mode: 'major' }]); // Mi♭ (0 sur 2) avant Si (1 sur 4)
+  // l'étape en cours n'est pas « révisée » : elle est déjà dans la séance
+  assert.equal(G.targetedReview(agg.items, progress, 'degres'), null);
+  // la séance prend la révision ciblée en premier
+  assert.equal(sessionPlan(progress, Math.random, t)[0].focus.length, 2);
+  // et les exercices ne tirent que ces tonalités
+  const ctx = startStep(stepById('degres'), 5, Math.random, t.focus);
+  for (let i = 0; i < 20; i++) assert.ok([3, 11].includes(makeRound(stepById('degres'), ctx).key.tonic));
+  // un seul ton ciblé : un deuxième est ajouté pour les exercices qui changent de tonalité
+  const c1 = startStep(stepById('suites'), 5, Math.random, [B]);
+  const tonics = new Set(Array.from({ length: 30 }, () => makeRound(stepById('suites'), c1).key.tonic));
+  assert.ok(tonics.has(11) && tonics.size === 2);
+});
+
+test('Du parcours aux morceaux : chaque morceau a son étape', () => {
+  const at = (id) => G.songStep(SONGS.find((s) => s.id === id));
+  assert.equal(at('twist-and-shout'), 'fonctions');
+  assert.equal(at('let-it-be'), 'quatre');
+  assert.equal(at('someone-like-you'), 'basse');
+  assert.equal(at('bruno'), 'mineur');
+  assert.equal(at('creep'), 'defis');
+  assert.ok(G.songsForStep('quatre').length >= 8);
+  assert.equal(G.songReady('let-it-be', { quatre: { validated: true } }), true);
+  assert.equal(G.songReady('let-it-be', {}), false);
+  // rien de validé : le plus proche à débloquer ; I-IV-V validé : un morceau prêt
+  assert.equal(G.nextSong({}, {}).id, 'twist-and-shout');
+  assert.equal(G.nextSong({ fonctions: { validated: true } }, { 'twist-and-shout': { synth: true } }).id !== 'twist-and-shout', true);
+});

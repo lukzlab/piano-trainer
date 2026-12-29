@@ -8,7 +8,17 @@ import { voice, voiceAll, matches } from './jazz.js';
 const MAJOR_ORDER = [0, 7, 5, 2, 10, 9, 3, 4, 8, 11, 1, 6];
 const MINOR_ORDER = [9, 4, 2, 11, 7, 0, 5, 6, 10, 1, 3]; // sans Sol♯ mineur (F𝄪 dans la gamme harmonique)
 export const poolSize = (sessions) => Math.min(12, 3 + 2 * (sessions || 0));
-const pool = (order, sessions) => order.slice(0, poolSize(sessions));
+/**
+ * Les tonalités tirées pour un exercice : le début du cercle, qui s'agrandit avec les séances.
+ * En révision ciblée (ctx.focus), seulement les tonalités où il se trompe (au moins deux, pour les
+ * exercices qui changent de tonalité en cours de route).
+ */
+const pool = (order, sessions, ctx = null) => {
+  const mode = order === MINOR_ORDER ? 'minor' : 'major';
+  const f = (ctx?.focus || []).filter((k) => k.mode === mode && order.includes(k.tonic)).map((k) => k.tonic);
+  if (!f.length) return order.slice(0, poolSize(sessions));
+  return f.length >= 2 ? f : [...f, order.find((t) => !f.includes(t))];
+};
 
 const pick = (arr, rng) => arr[Math.floor(rng() * arr.length)];
 const chord = (root, quality, bass = root) => ({ root: pc(root), quality, bass: pc(bass) });
@@ -226,11 +236,12 @@ export function currentStep(progress) {
 }
 
 /** Séance du jour : une révision (étape déjà validée), puis l'étape en cours. */
-export function sessionPlan(progress, rng = Math.random) {
+export function sessionPlan(progress, rng = Math.random, targeted = null) {
   const cur = currentStep(progress);
   const done = STEPS.filter((s) => s.kind !== 'drills' && progress[s.id]?.validated && s.id !== cur.id);
   const plan = [];
-  if (done.length) {
+  if (targeted) plan.push(targeted); // ce qui accroche passe avant une révision au hasard
+  else if (done.length) {
     // La révision se fait souvent à l'envers : reconnaître ce qu'on sait déjà jouer.
     const r = pick(done, rng);
     const inv = canReverse(r) && (!progress[r.id + INV]?.validated || rng() < 0.5);
@@ -245,10 +256,10 @@ export function sessionPlan(progress, rng = Math.random) {
 export const isPass = (first, rounds) => first >= Math.ceil(rounds * 0.8);
 
 /** Ce qui reste fixe pendant une étape (la tonalité pour les exercices d'oreille). */
-export function startStep(step, sessions = 0, rng = Math.random) {
-  const ctx = { sessions };
+export function startStep(step, sessions = 0, rng = Math.random, focus = null) {
+  const ctx = { sessions, ...(focus ? { focus } : {}) };
   if (step.kind === 'ear' && step.id !== 'oreille') {
-    const key = { tonic: pick(pool(MAJOR_ORDER, sessions), rng), mode: 'major' };
+    const key = { tonic: pick(pool(MAJOR_ORDER, sessions, ctx), rng), mode: 'major' };
     ctx.key = key;
     ctx.cadence = voiceAll([0, 5, 7, 0].map((o, i) => chord(key.tonic + o, 'maj')));
   }
@@ -263,7 +274,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
   if (step.kind === 'chord') {
     return fresh(() => {
       const q = step.id === 'triades' ? pick(['maj', 'm'], rng) : pick(['M7', '7', 'm7'], rng);
-      const target = chord(pick(pool(MAJOR_ORDER, s), rng), q);
+      const target = chord(pick(pool(MAJOR_ORDER, s, ctx), rng), q);
       const key = ownKey(target);
       return { sig: target.root + q, key, target, midis: voice(target), big: chordName(target, key, fr) };
     });
@@ -271,7 +282,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
   if (step.kind === 'degree') {
     return fresh(() => {
       const minor = step.id === 'mineur';
-      const key = { tonic: pick(pool(minor ? MINOR_ORDER : MAJOR_ORDER, s), rng), mode: minor ? 'minor' : 'major' };
+      const key = { tonic: pick(pool(minor ? MINOR_ORDER : MAJOR_ORDER, s, ctx), rng), mode: minor ? 'minor' : 'major' };
       const d = pick(minor ? MINOR_DEGREES : MAJOR_DEGREES, rng);
       const target = chord(key.tonic + d.off, d.q);
       return { sig: key.tonic + d.roman, key, target, roman: d.roman, midis: voice(target), big: d.roman };
@@ -279,14 +290,14 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
   }
   if (step.id === 'majeures') {
     return fresh(() => {
-      const key = { tonic: pick(pool(MAJOR_ORDER, s), rng), mode: 'major' };
+      const key = { tonic: pick(pool(MAJOR_ORDER, s, ctx), rng), mode: 'major' };
       return { sig: key.tonic, ...scaleData(key, MAJOR, fr), big: keyName(key, fr) };
     });
   }
   if (step.id === 'relatives') {
     return fresh(() => {
       const fromMajor = rng() < 0.5, relative = rng() < 0.6;
-      const src = fromMajor ? { tonic: pick(pool(MAJOR_ORDER, s), rng), mode: 'major' } : { tonic: pick(pool(MINOR_ORDER, s), rng), mode: 'minor' };
+      const src = fromMajor ? { tonic: pick(pool(MAJOR_ORDER, s, ctx), rng), mode: 'major' } : { tonic: pick(pool(MINOR_ORDER, s, ctx), rng), mode: 'minor' };
       const key = relative
         ? (fromMajor ? { tonic: pc(src.tonic - 3), mode: 'minor' } : { tonic: pc(src.tonic + 3), mode: 'major' })
         : { tonic: src.tonic, mode: fromMajor ? 'minor' : 'major' };
@@ -304,7 +315,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
   if (step.id === 'transposer') {
     return fresh(() => {
       const motif = pick(MOTIFS, rng);
-      const order = pool(MAJOR_ORDER, s);
+      const order = pool(MAJOR_ORDER, s, ctx);
       const from = { tonic: pick(order, rng), mode: 'major' };
       let to; do to = { tonic: pick(order.length > 1 ? order : MAJOR_ORDER.slice(0, 3), rng), mode: 'major' }; while (to.tonic === from.tonic);
       const at = (key) => motif.map((dg) => pc(key.tonic + MAJOR[dg]));
@@ -322,7 +333,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
   if (step.id === 'mineures') {
     return fresh(() => {
       const harmonic = rng() < 0.5;
-      const key = { tonic: pick(pool(MINOR_ORDER, s), rng), mode: 'minor' };
+      const key = { tonic: pick(pool(MINOR_ORDER, s, ctx), rng), mode: 'minor' };
       const offs = [0, 2, 3, 5, 7, 8, harmonic ? 11 : 10, 12];
       const pcs = offs.map((o) => pc(key.tonic + o));
       const base = 57 + pc(key.tonic - 57); // tonique entre La2 et Sol♯3
@@ -353,7 +364,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
     return fresh(() => {
       const list = s >= 2 ? [...BASS_SUITES, ...BASS_INVERSIONS] : BASS_SUITES;
       const suite = pick(list, rng);
-      const key = { tonic: pick(pool(MAJOR_ORDER, s), rng), mode: 'major' };
+      const key = { tonic: pick(pool(MAJOR_ORDER, s, ctx), rng), mode: 'major' };
       const chords = suite.map(([o, q, b = o]) => chord(key.tonic + o, q, key.tonic + b));
       const midis = voiceAll(chords);
       const pcs = chords.map((c) => c.bass);
@@ -397,7 +408,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
     // Une suite sur deux reprend la précédente dans une autre tonalité.
     const again = last && !last.second;
     const suite = again ? last.suite : pick(DEGREE_SUITES.filter((x) => !last || x !== last.suite), rng);
-    const tonics = pool(MAJOR_ORDER, s).filter((t) => !again || t !== last.key.tonic);
+    const tonics = pool(MAJOR_ORDER, s, ctx).filter((t) => !again || t !== last.key.tonic);
     const key = { tonic: pick(tonics, rng), mode: 'major' };
     const chords = suite.map((r) => chord(key.tonic + DEG[r].off, DEG[r].q));
     return { sig: suite.join() + key.tonic, key, suite, second: !!again, romans: suite, chords, midis: voiceAll(chords) };
@@ -405,7 +416,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
   if (step.kind === 'chain') {
     return fresh(() => {
       const p = pick(CHAINS.filter((c) => s >= 1 || c.chords.length === 4 && c.mode === 'major'), rng);
-      const key = { tonic: pick(pool(p.mode === 'minor' ? MINOR_ORDER : MAJOR_ORDER, s), rng), mode: p.mode };
+      const key = { tonic: pick(pool(p.mode === 'minor' ? MINOR_ORDER : MAJOR_ORDER, s, ctx), rng), mode: p.mode };
       const chords = p.chords.map(([o, q]) => chord(key.tonic + o, q));
       return { sig: p.title + key.tonic, key, title: p.title, chords, midis: voiceAll(chords) };
     });
@@ -486,7 +497,7 @@ export function makeReverse(step, ctx, rng = Math.random, last = null, fr = fals
     return fresh(() => {
       const triad = step.id === 'triades';
       const q = triad ? pick(['maj', 'm'], rng) : pick(['M7', '7', 'm7'], rng);
-      const target = chord(pick(pool(MAJOR_ORDER, s), rng), q);
+      const target = chord(pick(pool(MAJOR_ORDER, s, ctx), rng), q);
       const others = triad
         ? [chord(target.root, q === 'maj' ? 'm' : 'maj'), chord(target.root + (q === 'maj' ? 9 : 3), q === 'maj' ? 'm' : 'maj'), chord(target.root + 7, q)]
         : [...['M7', '7', 'm7'].filter((x) => x !== q).map((x) => chord(target.root, x)), chord(target.root + 5, q)];
