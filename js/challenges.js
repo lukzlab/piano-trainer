@@ -20,7 +20,7 @@ export const SONGS = [
   { id: 'no-woman-no-cry', title: 'No Woman, No Cry (live 1975)', artist: 'Bob Marley', level: 1, key: [1, 'major'], bars: 'Db Ab Bbm Gb', bpm: 78, beats: 2, style: 'ballad' },
   { id: 'twist-and-shout', title: 'Twist and Shout', artist: 'The Beatles', level: 1, key: [2, 'major'], bars: 'D G A A', bpm: 124, beats: 2, style: 'pulse' },
   { id: 'knockin', title: 'Knockin’ on Heaven’s Door', artist: 'Bob Dylan', level: 1, key: [7, 'major'], bars: 'G D Am Am G D C C', bpm: 68, beats: 4, style: 'ballad' },
-  { id: 'riptide', title: 'Riptide', artist: 'Vance Joy', level: 1, key: [0, 'major'], bars: 'Am G C C', bpm: 101, beats: 4, style: 'pulse' },
+  { id: 'riptide', title: 'Riptide', artist: 'Vance Joy', level: 1, key: [1, 'major'], bars: 'Bbm Ab Db Db', bpm: 101, beats: 4, style: 'pulse' },
   { id: 'zombie', title: 'Zombie', artist: 'The Cranberries', level: 1, key: [7, 'major'], bars: 'Em C G D', bpm: 84, beats: 4, style: 'pulse' },
   { id: 'despacito', title: 'Despacito', artist: 'Luis Fonsi', level: 1, key: [2, 'major'], bars: 'Bm G D A', bpm: 89, beats: 4, style: 'pulse' },
   { id: 'canon', title: 'Canon en ré', artist: 'Pachelbel', level: 2, key: [2, 'major'], bars: 'D A Bm F#m G D G A', bpm: 64, beats: 2, style: 'arp' },
