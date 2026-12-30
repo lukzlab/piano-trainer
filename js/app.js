@@ -2223,11 +2223,13 @@ function gaugeHtml() {
   const d = state.drill;
   const notes = d.knotes || [];
   if (d.keyFound || d.done || notes.length < 6) return '';
-  const pct = Math.round(100 * C.scaleFit(notes, d.base.key));
-  const col = pct >= 85 ? 'good' : pct >= 60 ? 'mid' : 'bad';
-  const txt = pct >= 85 ? 'Tes notes sont dans la gamme. Cherche celle où la musique se pose, joue son accord et valide-le.'
-    : pct >= 60 ? 'Tu t’approches : quelques notes sortent de la gamme.'
-    : 'Beaucoup de notes sortent de la gamme : écoute encore.' + (d.mode === 'video' ? ' (La jauge suit la version d’origine : si ta vidéo est transposée, fie-toi à ton oreille.)' : '');
+  const fit = C.scaleFit(notes, d.base.key);
+  const pct = Math.round(100 * fit);
+  const got = Math.round(fit * 7);
+  const col = got === 7 ? 'good' : got >= 4 ? 'mid' : 'bad';
+  const txt = got === 7 ? 'Les 7 notes de la gamme, d’affilée et sans fausse note. Cherche celle où la musique se pose, joue son accord et valide-le.'
+    : got === 0 ? 'Ta dernière note sort de la gamme : la série repart de zéro.'
+    : got + ' notes sur 7 trouvées d’affilée, sans fausse note : cherche les autres.' + (d.mode === 'video' ? ' (La jauge suit la version d’origine : si ta vidéo est transposée, fie-toi à ton oreille.)' : '');
   return `<div class="gauge ${col}"><span class="gauge-bar"><i style="width:${pct}%"></i></span><b>${pct} %</b><small>${txt}</small></div>`;
 }
 

@@ -74,10 +74,11 @@ test('défi : la jauge des notes dans la gamme', async () => {
   const { scaleFit } = await import('../js/challenges.js');
   const db = { tonic: 1, mode: 'major' };
   assert.equal(scaleFit([], db), 0);
-  assert.equal(scaleFit([61, 63, 65, 66, 68, 70, 72, 73], db), 1); // la gamme de Ré♭
-  assert.equal(scaleFit([60, 62, 64, 65, 67, 69, 71, 72], db), 3 / 8); // celle de Do : seuls Do, Fa et Do y sont
-  assert.equal(scaleFit([62, 62, 62, 62, 61, 63, 65, 66, 68, 70], db), 6 / 8); // seules les 8 dernières comptent
-  assert.equal(scaleFit([70, 72, 73], { tonic: 10, mode: 'minor' }), 1); // le relatif : même gamme
+  assert.equal(scaleFit([61, 63, 65, 66, 68, 70, 72, 73], db), 1); // les 7 notes de Ré♭, d'affilée
+  assert.equal(scaleFit([61, 61, 61, 73], db), 1 / 7); // la même note répétée : une seule
+  assert.equal(scaleFit([61, 63, 65, 66, 68, 70, 72, 62], db), 0); // la dernière sort de la gamme : zéro
+  assert.equal(scaleFit([61, 63, 62, 65, 66, 68], db), 3 / 7); // seule la série après la fausse note compte
+  assert.equal(scaleFit([70, 72, 73], { tonic: 10, mode: 'minor' }), 3 / 7); // le relatif : même gamme
 });
 
 test('défi : la maison proposée, puis jugée', async () => {

@@ -94,12 +94,15 @@ export const relativeOf = (k) => (k.mode === 'major' ? { tonic: pc(k.tonic + 9),
  *   'color' (la bonne note, mais majeur au lieu de mineur ou l'inverse),
  *   'other' (une autre tonalité : sur une reprise transposée, offset dit de combien), 'wrong' (ni majeur ni mineur).
  */
-/** Part des dernières notes jouées (n au plus) qui sont dans la gamme de la tonalité (0 à 1). */
-export function scaleFit(notes, key, n = 8) {
-  const last = notes.slice(-n);
-  if (!last.length) return 0;
+/**
+ * Combien des 7 notes de la gamme il a trouvées d'affilée (0 à 1) : on remonte depuis la dernière note
+ * jouée jusqu'à la première qui sort de la gamme. Rejouer la même note ne fait pas monter la jauge.
+ */
+export function scaleFit(notes, key) {
   const set = new Set(SCALES[key.mode].map((x) => pc(key.tonic + x)));
-  return last.filter((m) => set.has(pc(m))).length / last.length;
+  const found = new Set();
+  for (let i = notes.length - 1; i >= 0 && set.has(pc(notes[i])); i--) found.add(pc(notes[i]));
+  return found.size / set.size;
 }
 
 /** L'accord joué, vu comme une maison possible : { tonic, mode }, ou null (pas un accord majeur ou mineur). */
