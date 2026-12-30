@@ -1989,7 +1989,7 @@ function drillWheel() {
   }
   const k = d.data.key;
   // Exercices d'oreille : la boussole ne doit pas donner la réponse avant qu'il l'ait trouvée.
-  const ear = (d.def.kind === 'ear' || d.inv) && !d.done;
+  const ear = (d.def.kind === 'ear' || d.inv) && !d.done || d.def.kind === 'scale'; // gammes note par note : un « accord » lu sur deux notes liées ne ferait que brouiller
   // Degrés : la zone de la tonalité (avec ses chiffres romains) n'apparaît qu'en indice.
   const hideKey = (d.inv && d.def.kind !== 'degseq' && d.def.kind !== 'degree') ? !d.done : (d.def.id === 'oreille' || d.def.kind === 'degree' || d.def.kind === 'degseq') && !d.done && !d.hint;
   const la = state.live && T.analyze(state.live, k);
