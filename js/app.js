@@ -1377,9 +1377,18 @@ function openLesson() {
   const d = state.drill;
   if (state.stop) state.stop();
   d.lesson = true;
+  d.resume = d.round >= 0 && !!d.data; // ouverte en cours d'exercice : on y revient tel quel
   const ex = d.def.example && d.def.example();
   showKeys(null);
   if (Array.isArray(ex)) showKeys(J.voice(ex[0]), ex[0], { tonic: ex[0].root, mode: 'major' });
+  renderDrill();
+}
+
+function resumeFromLesson() {
+  const d = state.drill;
+  if (state.stop) state.stop();
+  d.lesson = false; d.resume = false;
+  showKeys(null);
   renderDrill();
 }
 
@@ -1413,7 +1422,7 @@ function nextRound() {
   clearTimeout(d.autoT);
   clearTimeout(d.longT);
   if (state.stop) state.stop();
-  d.lesson = false;
+  d.lesson = false; d.resume = false;
   d.round++;
   const def = d.def;
   if (d.round >= d.rounds) {
@@ -1857,7 +1866,8 @@ function drillPedal() {
   const d = state.drill;
   if (!d || d.summary) return;
   if (d.def && d.def.id === 'releve') { challengePedal(); return; }
-  if (d.lesson || d.done) nextRound();
+  if (d.lesson && d.resume) resumeFromLesson();
+  else if (d.lesson || d.done) nextRound();
   else if (d.inv || !isStep(d.def) || ['ear', 'chain', 'scale'].includes(d.def.kind) && d.def.id !== 'relatives') drillSound();
 }
 
@@ -1870,11 +1880,11 @@ function renderLessonCard() {
     <div class="d-goal">${esc(def.goal)}</div>
     <div class="d-lesson">${def.lesson.map((p) => `<p>${p}</p>`).join('')}</div>
     <div class="d-task"><b>L’exercice :</b> ${esc(def.task)}</div>
-    <div class="d-actions"><button class="btn primary" data-da="go">C’est parti →</button>
+    <div class="d-actions"><button class="btn primary" data-da="go">${d.resume ? '← Reprendre l’exercice' : 'C’est parti →'}</button>
       ${def.example ? '<button class="btn" data-da="hear">▶ Écouter l’exemple</button>' : ''}</div>
-    <div class="d-foot">Pédale : commencer</div>`;
+    <div class="d-foot">Pédale : ${d.resume ? 'reprendre' : 'commencer'}</div>`;
   $('#d-card').querySelectorAll('[data-da]').forEach((b) => {
-    b.onclick = () => ({ go: nextRound, hear: playLessonExample })[b.dataset.da]();
+    b.onclick = () => ({ go: d.resume ? resumeFromLesson : nextRound, hear: playLessonExample })[b.dataset.da]();
   });
 }
 
