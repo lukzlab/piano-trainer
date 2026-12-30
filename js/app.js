@@ -1641,12 +1641,7 @@ function scaleAgain(kind) {
       renderDrill();
     }
   }
-  clearTimeout(d.longT);
-  if (completed) return; // la dernière note d'une gamme se tient souvent : ce n'est pas un appui long
-  const last = fresh[fresh.length - 1];
-  d.longT = setTimeout(() => {
-    if (state.drill === d && d.done && !d.summary && midi.heldNotes().includes(last)) nextRound();
-  }, 1500);
+  // Plus d'appui long pour passer : en cherchant, il laisse souvent une note tenue. Pédale ou Suivant seulement.
 }
 
 function chainSettled(target) {
@@ -1971,7 +1966,7 @@ function renderDrill() {
   $('#d-card').innerHTML = `<div class="d-intro ${d.round >= 2 && !d.showTask ? 'short' : ''}" data-da="task" title="Toucher pour lire la consigne en entier"><b>Consigne :</b> ${esc(d.inv ? P.REVERSE_TASK[def.kind] : step ? def.task : def.intro)}</div>${body}
     <div class="d-msg ${d.done ? 'ok' : ''}">${d.msg || ''}</div>
     <div class="d-actions">${actions}</div>
-    <div class="d-foot">${d.done ? (d.def.kind === 'scale' && !d.inv ? 'Rejoue-la autant de fois que tu veux. Pour passer : pédale, Suivant, ou garde une touche enfoncée une seconde et demie.' : d.auto ? 'Du premier coup : on passe à la suite…' : 'Pour continuer : touche Suivant, la pédale, ou joue directement la suite.') : hearable ? 'Pédale : réécouter' : ''}</div>`;
+    <div class="d-foot">${d.done ? (d.def.kind === 'scale' && !d.inv ? 'Rejoue-la autant de fois que tu veux. Pour passer : pédale ou Suivant.' : d.auto ? 'Du premier coup : on passe à la suite…' : 'Pour continuer : touche Suivant, la pédale, ou joue directement la suite.') : hearable ? 'Pédale : réécouter' : ''}</div>`;
   $('#d-card').querySelectorAll('[data-da]').forEach((b) => {
     b.onclick = () => ({ next: nextRound, hear: drillSound, hint: drillHint, skip: drillSkip, lesson: openLesson, task: () => { d.showTask = !d.showTask; renderDrill(); } })[b.dataset.da]();
   });
