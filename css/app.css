@@ -135,6 +135,8 @@ input, select { font: inherit; color: inherit; }
 .lbl.on { fill: var(--accent-ink); }
 .deg { fill: var(--text2); font-family: var(--mono); font-size: 10.5px; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
 .deg.on { fill: rgba(22, 15, 5, 0.75); }
+.sig { fill: var(--text3); font-family: var(--ui); font-size: 9px; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.sig.on { fill: var(--accent); font-weight: 700; font-size: 10px; }
 .trail { fill: none; stroke: rgba(242, 213, 147, 0.4); stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
 .trail-dot { fill: rgba(242, 213, 147, 0.45); pointer-events: none; }
 .trail-dot.last { fill: #f2d593; }

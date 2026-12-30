@@ -33,7 +33,7 @@ export function renderWheel({ key, live, path = [], fr = false, mastery = null, 
   const p0 = rel === null ? null : fifthsPos(rel);
   const inZone = (pos) => p0 !== null && [-1, 0, 1].some((d) => pc(p0 + d) === pos);
   const liveSlot = live ? slot(live) : null;
-  let s = `<svg viewBox="0 0 300 300" class="wheel" role="img" aria-label="Cercle des quintes">`;
+  let s = `<svg viewBox="-13 -13 326 326" class="wheel" role="img" aria-label="Cercle des quintes">`;
   let labels = ''; // dessinés après le trajet, pour rester lisibles
 
   for (let i = 0; i < 12; i++) {
@@ -70,6 +70,13 @@ export function renderWheel({ key, live, path = [], fr = false, mastery = null, 
   }
 
   s += labels;
+
+  // Tout autour : l'armure de chaque tonalité (la même pour le majeur et sa relative mineure).
+  for (let i = 0; i < 12; i++) {
+    const [x, y] = polar(R1 + 8, i * 30);
+    const sig = i === 0 ? '0' : i < 6 ? i + '♯' : i === 6 ? '6♯/6♭' : 12 - i + '♭';
+    s += `<text class="sig${p0 === i ? ' on' : ''}" x="${x.toFixed(1)}" y="${y.toFixed(1)}">${sig}</text>`;
+  }
 
   // Au centre : la tonalité, le nord de la boussole.
   if (mid) {
