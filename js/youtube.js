@@ -21,6 +21,14 @@ export function parseVideoId(text) {
   return m ? m[1] : null;
 }
 
+/** Un lien de playlist (sans vidéo précise) : son identifiant, sinon null. */
+export function parsePlaylistId(text) {
+  const s = (text || '').trim();
+  if (parseVideoId(s)) return null;
+  const m = s.match(/[?&]list=([\w-]{10,64})/);
+  return m ? m[1] : null;
+}
+
 export class Player {
   constructor(el, videoId, { onState, onError, onTitle } = {}) {
     this.loop = { a: null, b: null, on: false };

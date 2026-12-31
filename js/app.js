@@ -3,7 +3,7 @@
 import * as T from './theory.js';
 import * as midi from './midi.js';
 import * as store from './store.js';
-import { Player, parseVideoId } from './youtube.js';
+import { Player, parseVideoId, parsePlaylistId } from './youtube.js';
 import { renderWheel } from './wheel.js';
 import { playChord, playSequence, playChime } from './audio.js';
 import * as G from './game.js';
@@ -336,6 +336,7 @@ function showLibrary() {
   const songsTab = `<form class="new-song finder" id="new-song">
       <input id="yt-link" type="search" enterkeyhint="search" placeholder="Cherche un morceau, ou colle un lien YouTube" autocomplete="off">
       <button class="btn primary">Chercher</button>
+      <button type="button" class="btn" data-playlist title="Les vidéos de ta playlist YouTube">📺 Ma playlist</button>
       <button type="button" class="btn" id="b-blank" title="Un morceau sans vidéo, pour explorer librement">Partir de zéro</button>
     </form>
     <div class="results" id="lib-results" hidden></div>
@@ -502,7 +503,7 @@ function leaveSong() {
 /** Associer (ou changer) la vidéo d'un morceau. */
 const videoForm = (msg, q = '') => `<div class="video-msg"><div>${msg}</div>
   <form class="attach finder" id="attach"><input type="search" enterkeyhint="search" value="${esc(q)}" placeholder="Cherche une version, ou colle un lien" autocomplete="off">
-  <button class="btn primary">Chercher</button></form>
+  <button class="btn primary">Chercher</button><button type="button" class="btn" data-playlist title="Les vidéos de ta playlist YouTube">📺 Ma playlist</button></form>
   <div class="results compact" id="attach-results" hidden></div></div>`;
 
 function bindVideoForm(song) {
@@ -545,6 +546,14 @@ function bindFinder(form, box, onPick) {
     if (!text) return;
     const id = parseVideoId(text);
     if (id) { onPick({ id, title: null }); return; }
+    const pl = parsePlaylistId(text);
+    if (pl) {
+      store.settings().playlist = pl; store.save();
+      input.value = '';
+      toast('Playlist enregistrée : le bouton 📺 Ma playlist l’ouvrira');
+      showPlaylist(box, onPick);
+      return;
+    }
     if (/^https?:\/\//i.test(text)) { toast('Ce lien YouTube n’est pas reconnu'); return; }
     input.blur(); // referme le clavier de la tablette pour voir les résultats
     box.hidden = false;
@@ -568,14 +577,47 @@ function bindFinder(form, box, onPick) {
       box.innerHTML = `<div class="results-msg">Aucune vidéo trouvée pour « ${esc(text)} ».</div>`;
       return;
     }
-    box.innerHTML = `<div class="results-head"><span>Touche une vidéo pour l’étudier</span>
-        <button type="button" class="btn small" data-close>Fermer</button></div>
-      <div class="results-grid">${items.map((v, i) => `<button type="button" class="result" data-i="${i}">
-        <img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy">
-        <b>${esc(v.title)}</b><span>${esc(v.channel)}</span></button>`).join('')}</div>`;
-    box.querySelector('[data-close]').onclick = () => { box.hidden = true; box.innerHTML = ''; };
-    box.querySelectorAll('[data-i]').forEach((el) => { el.onclick = () => onPick(items[+el.dataset.i]); });
+    showResults(box, items, onPick);
   };
+  const plb = form.querySelector('[data-playlist]');
+  if (plb) plb.onclick = () => { last = null; showPlaylist(box, onPick); };
+}
+
+/** Les vidéos trouvées, en vignettes ; celles déjà dans tes morceaux sont marquées. */
+function showResults(box, items, onPick, head = 'Touche une vidéo pour l’étudier') {
+  const mine = new Set(store.songs().map((x) => x.videoId).filter(Boolean));
+  box.hidden = false;
+  box.innerHTML = `<div class="results-head"><span>${head}</span>
+      <button type="button" class="btn small" data-close>Fermer</button></div>
+    <div class="results-grid">${items.map((v, i) => `<button type="button" class="result" data-i="${i}">
+      <img src="https://i.ytimg.com/vi/${esc(v.id)}/mqdefault.jpg" alt="" loading="lazy">
+      ${mine.has(v.id) ? '<em class="result-mine">✓ dans mes morceaux</em>' : ''}
+      <b>${esc(v.title)}</b><span>${esc(v.channel)}</span></button>`).join('')}</div>`;
+  box.querySelector('[data-close]').onclick = () => { box.hidden = true; box.innerHTML = ''; };
+  box.querySelectorAll('[data-i]').forEach((el) => { el.onclick = () => onPick(items[+el.dataset.i]); });
+}
+
+const PLAYLIST_HOWTO = 'Dans YouTube : ouvre ta playlist, touche <b>Partager</b> puis <b>Copier le lien</b>, et colle-le dans le champ de recherche. Elle doit être <b>publique</b> ou <b>non répertoriée</b> (pas privée).';
+
+/** Ta playlist YouTube, enregistrée une fois (en collant son lien), ouverte d'un bouton. */
+async function showPlaylist(box, onPick) {
+  const pl = store.settings().playlist;
+  box.hidden = false;
+  if (!pl) { box.innerHTML = `<div class="results-msg"><b>📺 Relie ta playlist</b><span>${PLAYLIST_HOWTO}</span></div>`; return; }
+  box.innerHTML = '<div class="results-msg">Ta playlist arrive…</div>';
+  let items = null, why = '';
+  try {
+    const r = await fetch('/api/playlist?list=' + encodeURIComponent(pl));
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) items = d.items || [];
+    else why = d.error === 'private' ? 'Cette playlist est privée (ou n’existe plus) : passe-la en « non répertoriée » dans YouTube, ou colle le lien d’une autre.'
+      : d.error === 'quota' ? 'Le quota YouTube du jour est atteint : réessaie demain.' : 'La playlist n’est pas disponible pour l’instant.';
+  } catch { why = 'Pas de connexion.'; }
+  if (!items) { box.innerHTML = `<div class="results-msg">${why}<span>${PLAYLIST_HOWTO}</span></div>`; return; }
+  if (!items.length) { box.innerHTML = '<div class="results-msg">Ta playlist est vide (ou ses vidéos ne sont pas lisibles ici).</div>'; return; }
+  showResults(box, items, onPick, `📺 Ta playlist · ${items.length} vidéo${items.length > 1 ? 's' : ''} <button type="button" class="linkish" data-unlink>changer</button>`);
+  const u = box.querySelector('[data-unlink]');
+  if (u) u.onclick = () => { delete store.settings().playlist; store.save(); showPlaylist(box, onPick); };
 }
 
 /** Vidéo partagée depuis l'appli YouTube (Partager → Piano Lab) : elle arrive dans l'adresse. */
@@ -584,6 +626,8 @@ function takeShared() {
   const raw = [p.get('url'), p.get('text'), p.get('title')].filter(Boolean).join(' ');
   if (!raw) return;
   const id = parseVideoId(raw.match(/https?:\/\/\S+/)?.[0] || raw);
+  const pl = !id && parsePlaylistId(raw.match(/https?:\/\/\S+/)?.[0] || raw);
+  if (pl) { store.settings().playlist = pl; store.settings().tab = 'songs'; store.save(); history.replaceState(null, '', '/'); toast('Playlist reliée : touche 📺 Ma playlist'); return; }
   if (!id) { history.replaceState(null, '', '/'); toast('Ce partage ne contient pas de vidéo YouTube'); return; }
   const t = p.get('title');
   const song = songForVideo(id, t && !/https?:\/\//.test(t) ? t.trim() : null);
