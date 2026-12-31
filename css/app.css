@@ -623,3 +623,8 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .d-part-name { display: block; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); margin-bottom: 4px; }
 .d-part.cur .d-part-name { color: var(--accent); }
 .d-part .d-chips { margin: 0; }
+
+/* la carte défile : aucun bloc ne doit se tasser sous un autre */
+.drill-card > * { flex-shrink: 0; }
+.drill-card > .d-actions { position: sticky; bottom: -18px; z-index: 2; background: var(--panel); padding: 10px 0 12px; margin-bottom: -10px; box-shadow: 0 -10px 12px -6px var(--panel); }
+@media (max-height: 720px) { .drill-card > .d-actions { bottom: -12px; } }
