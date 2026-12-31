@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { activityOfDay, improRound, improReport, improPcs, improQuery, stylesFor, earMirror, earGauge, earQuery } from '../js/free.js';
+
+test('un jour l’oreille, le lendemain l’impro', () => {
+  const a = activityOfDay('2026-12-31'), b = activityOfDay('2027-01-01'), c = activityOfDay('2027-01-02');
+  assert.notEqual(a, b);
+  assert.equal(a, c);
+  assert.ok(['ear', 'impro'].includes(a));
+});
+
+test('tirage d’impro : ballades d’abord, blues et funk ensuite', () => {
+  assert.deepEqual(stylesFor(0).map((s) => s.id), ['ballad', 'minor']);
+  assert.equal(stylesFor(3).length, 4);
+  let seed = 1;
+  const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 30; i++) {
+    const r = improRound(rng, 0);
+    assert.ok(['ballad', 'minor'].includes(r.style));
+    assert.match(improQuery(r), /backing track/);
+  }
+  const r = { style: 'ballad', tonic: 0 };
+  for (let i = 0; i < 20; i++) assert.notDeepEqual(improRound(rng, 9, r), r);
+});
+
+test('bilan d’impro en La mineur', () => {
+  const r = { style: 'minor', tonic: 9 };
+  assert.deepEqual(improPcs(r), [9, 11, 0, 2, 4, 5, 7]);
+  // que des La et des Mi, plus quelques Fa♯ hors gamme
+  const notes = [...Array(20).fill(69), ...Array(10).fill(64), ...Array(10).fill(66)];
+  const rep = improReport(notes, r);
+  assert.equal(rep.total, 40);
+  assert.equal(rep.inPct, 75);
+  assert.equal(rep.top[0].deg, 'la tonique');
+  assert.ok(rep.never.includes(0)); // Do, la tierce, jamais jouée
+  assert.ok(rep.tips.some((t) => /tierce \(Do\)/.test(t)), rep.tips.join(' | '));
+  assert.ok(rep.tips.some((t) => /La/.test(t)));
+});
+
+test('bilan trop court : un seul conseil', () => {
+  const rep = improReport([60, 62, 64], { style: 'ballad', tonic: 0 });
+  assert.equal(rep.tips.length, 1);
+  assert.equal(rep.inPct, 100);
+});
+
+test('miroir de l’oreille et jauge sans réponse', () => {
+  assert.equal(earMirror([60, 62]), null);
+  // Sol majeur : Sol La Si Do Ré Mi Fa♯, la basse sur Sol
+  const m = earMirror([43, 67, 69, 71, 72, 74, 76, 78, 67, 43, 71, 74]);
+  assert.deepEqual(m.key, { tonic: 7, mode: 'major' });
+  assert.equal(earGauge([60, 62, 64, 65, 67, 69, 71]), 7);
+  assert.equal(earGauge([60, 60, 60]), 1);
+  assert.equal(earGauge([60, 62, 64, 61]), 3); // Do♯ casse la série de Do, mais Ré Mi Do♯ vont avec La majeur
+  assert.equal(typeof earQuery(() => 0.5, 0), 'string');
+});
+
+test('degré des basses', async () => {
+  const { bassDegree } = await import('../js/free.js');
+  assert.equal(bassDegree(5, { tonic: 0, mode: 'major' }), 'IV');
+  assert.equal(bassDegree(8, { tonic: 0, mode: 'minor' }), '♭VI');
+});

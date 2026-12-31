@@ -13,6 +13,7 @@ import { EXAMPLES } from './examples.js';
 import * as D from './drills.js';
 import * as P from './path.js';
 import * as C from './challenges.js';
+import * as F from './free.js';
 import { memoEntries, searchMemo } from './memo.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -204,12 +205,14 @@ midi.on('notes', (notes, kind) => {
   if (kind === 'on') state.whereNotes = notes.slice(); // ce qu'il a posé : reste affiché quand il lâche
   if (state.view === 'song') { renderKeys(); if (store.settings().where) renderWheelBox(); }
   if (state.view === 'drill') drillNotes(kind);
+  if (state.view === 'free') { renderKeys(); if (kind === 'on') freeNotes(notes.filter((n) => !before.has(n))); }
   renderNow(notes);
 });
 midi.on('pedal', (cc) => {
   if (!pedalOpt()[1].includes(cc)) return;
   if (state.view === 'song') addLive();
   if (state.view === 'drill') drillPedal();
+  if (state.view === 'free') freePedal();
 });
 midi.on('status', () => { const el = $('.midi-dot'); if (el) renderMidiDot(el); });
 
@@ -219,12 +222,14 @@ function nowKey() {
   if (state.view === 'song' && state.song) return songKey(state.song);
   const d = state.drill;
   if (state.view === 'drill' && d) return (d.data && d.data.key) || null;
+  const f = state.free;
+  if (state.view === 'free' && f) return f.kind === 'impro' ? F.improKey(f.round) : f.home;
   return null;
 }
 function renderNow(notes) {
   let el = document.getElementById('now');
   const keys = $('#keys');
-  if (!keys || (state.view !== 'song' && state.view !== 'drill')) { if (el) el.classList.remove('show'); return; }
+  if (!keys || !['song', 'drill', 'free'].includes(state.view)) { if (el) el.classList.remove('show'); return; }
   // Le bandeau vit dans le même cadre que le clavier, posé juste au-dessus de lui.
   const box = keys.parentElement;
   if (!el || el.parentElement !== box) {
@@ -371,6 +376,7 @@ function showLibrary() {
     <div class="tab-body tab-${tab}">${body}</div>
   </div>`;
 
+  bindFree(app);
   app.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { store.settings().tab = b.dataset.tab; store.save(); showLibrary(); }; });
   $('#b-memo').onclick = () => { location.hash = '#/memo'; };
   $('#b-settings').onclick = () => { const p = $('#settings-pop'); p.hidden = !p.hidden; };
@@ -483,6 +489,8 @@ function leaveSong() {
   state.played = [];
   if (state.player) state.player.destroy();
   clearInterval(state.tick);
+  clearInterval(state.ftick);
+  state.free = null;
   state.player = null;
   state.song = null;
   state.selected = null;
@@ -687,7 +695,7 @@ function fitVideo() {
   fit.style.width = w + 'px';
   fit.style.height = (w * 9) / 16 + 'px';
 }
-window.addEventListener('resize', () => { fitVideo(); if (state.held.length) renderNow(state.held); if (state.view === 'song') renderKeys(); if (state.view === 'drill') { renderKeys(); drillWheel(); } });
+window.addEventListener('resize', () => { fitVideo(); if (state.held.length) renderNow(state.held); if (state.view === 'song') renderKeys(); if (state.view === 'drill') { renderKeys(); drillWheel(); } if (state.view === 'free') renderKeys(); });
 
 function transport(cmd) {
   const p = state.player;
@@ -710,7 +718,7 @@ function transport(cmd) {
 
 function renderTransport() {
   const p = state.player;
-  if (!p || (state.view !== 'song' && state.view !== 'drill')) return;
+  if (!p || !['song', 'drill', 'free'].includes(state.view)) return;
   const play = $('[data-t="play"]');
   if (play) play.textContent = p.playing() ? '❚❚' : '▶';
   const t = $('#t-time');
@@ -1098,8 +1106,9 @@ function renderKeys() {
   const hint = new Set(state.hint || []);
   const bassHint = state.hint && state.hint[0];
   const sg = state.scaleMode && state.view === 'song' && scaleGuess();
-  const scale = new Set(sg ? sg.best.pcs : []);
-  const tonic = sg ? sg.best.key.tonic : -1;
+  const fi = state.view === 'free' && state.free && state.free.kind === 'impro' ? state.free.round : null;
+  const scale = new Set(sg ? sg.best.pcs : fi ? F.improPcs(fi) : []);
+  const tonic = sg ? sg.best.key.tonic : fi ? fi.tonic : -1;
   const cls = (n) => (held.has(n) ? 'on' : hint.has(n) ? 'hint' + (n === bassHint ? ' lh' : '')
     : scale.has(T.pc(n)) ? 'scale' + (T.pc(n) === tonic ? ' tonic' : '') : '');
   const label = (n) => (hint.has(n) && state.hintNames ? `<span class="nm">${state.hintNames.get(T.pc(n)) || ''}</span>` : '');
@@ -1242,6 +1251,7 @@ function renderToday() {
   return `<div class="today">
     ${renderSessionCard()}
     <div class="today-side">
+      ${renderFreeToday()}
       <button class="today-card daily ${ddone ? 'done' : ''}" id="b-daily"><span class="h2">🎲 Défi du jour · points doublés</span>
         <b>${esc(dd.title)}${dc.inv ? ' · à l’envers' : ''}</b>
         <small>${ddone ? 'Fait aujourd’hui ✓ · tu peux le refaire' : '5 exercices · un nouveau défi chaque jour'}</small></button>
@@ -2177,9 +2187,11 @@ function finishDrills() {
       const songs = [...new Set(ids)].flatMap((id) => G.songsForStep(id, store.challenges())).filter((x) => !store.challenges()[x.id]?.synth && !store.challenges()[x.id]?.video).slice(0, 3);
       return songs.length ? `<div class="d-songs"><b>🎧 Mets-le en pratique</b> : retrouve ces accords dans un vrai morceau.<div>${songs.map((x) => songChip(x, 'btn')).join('')}</div></div>` : '';
     })()}
+    ${full ? (() => { const k = F.activityOfDay(D.dayOf()); return freeDoneToday(k) ? '' : `<div class="d-songs"><b>${FREE[k].icon} Pour finir, si tu as 5 minutes</b> : ${FREE[k].title.toLowerCase()}.<div><button class="btn" data-free="${k}">C’est parti</button></div></div>`; })() : ''}
     <div class="d-actions"><button class="btn primary" id="d-home">Retour à l’accueil</button>
       <button class="btn" id="d-again">${full ? 'Refaire une séance' : 'Recommencer'}</button></div>`;
   $('#d-home').onclick = () => { location.hash = '#/'; };
+  bindFree($('#d-card'));
   $('#d-card').querySelectorAll('[data-chal]').forEach((b) => { b.onclick = () => startDrills([{ id: 'releve', song: b.dataset.chal, mode: b.dataset.mode }], true); });
   $('#d-again').onclick = () => startDrills(d.solo ? d.plan : todayPlan(), d.solo);
   renderKeys();
@@ -2198,6 +2210,7 @@ function renderChallengesCard() {
   const done = store.challenges();
   const firstOpen = (C.SONGS.find((s) => !done[s.id]?.synth && !done[s.id]?.video) || C.SONGS[0]).level;
   return `<div class="chal-wrap">
+  ${freeRow()}
   <div class="chal-sub">Écoute un extrait connu, trouve d’abord sa tonalité, puis ses accords, à l’oreille. <b>▶ vidéo</b> : sur le vrai morceau, le meilleur entraînement. <b>🎹</b> : l’appli le joue au synthé, si la vidéo ne passe pas.</div>
   ${C.LEVELS.map((l) => { const all = C.SONGS.filter((s) => s.level === l.n); const got = all.filter((s) => done[s.id]?.synth || done[s.id]?.video).length; return `<details class="chal-level" ${l.n === firstOpen ? 'open' : ''}><summary class="chal-lt"><b>Niveau ${l.n} · ${esc(l.title)} <em>${got}/${all.length}</em></b><span>${esc(l.sub)}</span></summary>
     ${C.SONGS.filter((s) => s.level === l.n).map((s) => {
@@ -2298,11 +2311,8 @@ function showChallengeFinder(again = false) {
   $('#attach').requestSubmit();
 }
 
-function mountChallengeVideo(id) {
-  const box = $('.drill-wheel');
-  if (state.player) state.player.destroy();
-  box.innerHTML = `<div class="chal-video"><div class="chal-frame"><div id="dyt"></div></div>
-    <div class="transport chal-tools">
+/** La barre sous une vidéo : reculer, lecture, vitesse, boucle A–B. */
+const TOOLS_HTML = `<div class="transport chal-tools">
       <button class="btn icon-btn" data-t="back" title="Reculer de 5 secondes">⟲<small style="font-size:11px">5</small></button>
       <button class="btn icon-btn play" data-t="play">▶</button>
       <span class="time" id="t-time">0:00</span>
@@ -2314,7 +2324,8 @@ function mountChallengeVideo(id) {
       <button class="btn small" data-t="a" title="Début de la boucle">A</button>
       <button class="btn small" data-t="b" title="Fin de la boucle : la lecture repart de A">B</button>
       <button class="btn small" data-t="loop" id="t-loop">Boucle</button>
-    </div></div><div class="chal-wheel"><div class="wheel-box" id="wheel"></div></div>`;
+    </div>`;
+function bindTools(box) {
   box.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => transport(b.dataset.t); });
   box.querySelectorAll('[data-rate]').forEach((b) => {
     b.onclick = () => {
@@ -2325,6 +2336,14 @@ function mountChallengeVideo(id) {
   });
   clearInterval(state.ctick);
   state.ctick = setInterval(renderTransport, 300);
+}
+
+function mountChallengeVideo(id) {
+  const box = $('.drill-wheel');
+  if (state.player) state.player.destroy();
+  box.innerHTML = `<div class="chal-video"><div class="chal-frame"><div id="dyt"></div></div>
+    ${TOOLS_HTML}</div><div class="chal-wheel"><div class="wheel-box" id="wheel"></div></div>`;
+  bindTools(box);
   box.classList.toggle('show-wheel', !!(state.drill && state.drill.showWheel));
   state.player = new Player($('#dyt'), id, {
     onState: () => { const b = $('[data-da="vplay"]'); if (b) b.textContent = state.player.playing() ? '❚❚ Pause' : '▶ Lecture'; renderTransport(); },
@@ -2753,11 +2772,292 @@ async function linkDevice(code) {
   refresh();
 }
 
+// ───────────────────────────────────────────── jeu libre : l'oreille sur un vrai morceau, l'impro sur un backing track
+
+const FREE = {
+  ear: { icon: '🎧', title: 'Oreille sur un vrai morceau', sub: 'Un morceau au hasard : trouve sa maison et ses basses' },
+  impro: { icon: '🎹', title: 'Impro sur backing track', sub: 'Une gamme, un fond musical, 5 ou 10 minutes pour jouer' },
+};
+const freeStats = () => (store.settings().free ||= { ear: 0, impro: 0 });
+const freeDoneToday = (k) => { const s = freeStats(); return s.day === D.dayOf() && !!(s.kinds || {})[k]; };
+
+/** Sur l'accueil : l'activité du jour (une sur deux), et l'autre en lien. */
+function renderFreeToday() {
+  const k = F.activityOfDay(D.dayOf()), o = k === 'ear' ? 'impro' : 'ear';
+  const done = freeDoneToday(k);
+  return `<div class="today-card free-card ${done ? 'done' : ''}">
+    <button class="free-main" data-free="${k}"><span class="h2">${FREE[k].icon} Jeu libre du jour</span><b>${FREE[k].title}</b>
+      <small>${done ? 'Fait aujourd’hui ✓ · tu peux le refaire' : FREE[k].sub}</small></button>
+    <button class="btn small" data-free="${o}">ou ${FREE[o].icon} ${FREE[o].title.charAt(0).toLowerCase() + FREE[o].title.slice(1)}</button></div>`;
+}
+const freeRow = () => `<div class="free-row">${['ear', 'impro'].map((k) => `<button class="today-card" data-free="${k}"><span class="h2">Jeu libre</span><b>${FREE[k].icon} ${FREE[k].title}</b><small>${FREE[k].sub}</small></button>`).join('')}</div>`;
+const bindFree = (root) => root.querySelectorAll('[data-free]').forEach((b) => { b.onclick = () => { location.hash = '#/libre/' + b.dataset.free; }; });
+
+function openFree(kind) {
+  leaveSong();
+  state.drill = null;
+  state.view = 'free';
+  state.scaleMode = false;
+  state.live = null;
+  const st = freeStats();
+  state.free = { kind, phase: 'pick', notes: [], bass: [], videoId: null, title: null, home: null, heard: null };
+  if (kind === 'impro') state.free.round = F.improRound(Math.random, st.impro);
+  else state.free.query = F.earQuery(Math.random, st.ear);
+  app.innerHTML = `<div class="drill free">
+    <div class="topbar">
+      <button class="btn ghost icon-btn" id="d-back" aria-label="Retour à l’accueil">←</button>
+      <div class="drill-head"><b id="d-title">${FREE[kind].icon} ${FREE[kind].title}</b><span id="d-step"></span></div>
+      <div class="drill-dots" id="d-dots"></div>
+      <div class="xp-chip" id="xp-chip"></div>
+      <span class="midi-dot"></span><button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
+    </div>
+    <div class="drill-main">
+      <div class="drill-card" id="d-card"></div>
+      <div class="drill-wheel video" id="f-video"></div>
+    </div>
+    <div class="keys" id="keys"></div>
+  </div>`;
+  renderMidiDot($('.midi-dot'));
+  renderGameBar();
+  $('#d-back').onclick = () => { location.hash = '#/'; };
+  freeFinder();
+  renderFree();
+  renderKeys();
+}
+
+/** À droite : la recherche YouTube, déjà lancée sur le tirage. */
+function freeFinder() {
+  const f = state.free;
+  if (state.player) { state.player.destroy(); state.player = null; }
+  clearInterval(state.ctick);
+  f.videoId = null;
+  const q = f.kind === 'impro' ? F.improQuery(f.round) : f.query;
+  const msg = f.kind === 'impro'
+    ? `<b>Choisis un fond musical</b><br><span>${esc(F.styleOf(f.round).title)} en ${esc(T.keyName(F.improKey(f.round), fr()))} : prends une vidéo d’au moins 5 minutes.</span>`
+    : '<b>Choisis un morceau qui te plaît</b><br><span>Évite les tutos qui montrent le clavier ou les accords : l’oreille d’abord.</span>';
+  $('#f-video').innerHTML = `<div class="chal-video">${videoForm(msg, q)}</div>`;
+  bindFinder($('#attach'), $('#attach-results'), (v) => {
+    f.videoId = v.id; f.title = v.title;
+    if (f.kind === 'ear') { f.phase = 'listen'; f.notes = []; f.heard = null; }
+    mountFreeVideo();
+    renderFree();
+  });
+  $('#attach').requestSubmit();
+}
+
+function mountFreeVideo() {
+  const box = $('#f-video');
+  box.innerHTML = `<div class="chal-video"><div class="chal-frame"><div id="dyt"></div></div>${TOOLS_HTML}</div>`;
+  bindTools(box);
+  state.player = new Player($('#dyt'), state.free.videoId, {
+    onState: renderTransport,
+    onError: () => { toast('Cette vidéo ne peut pas être lue ici : choisis-en une autre'); freeFinder(); renderFree(); },
+  });
+}
+
+const chipsOf = (pcs, key) => `<span class="f-chips">${pcs.map((p, i) => `<i class="${i === 0 ? 'tonic' : ''}">${esc(T.spell(p, key, fr()))}</i>`).join('')}</span>`;
+
+/** Les notes jouées depuis le début de l'activité, en direct. */
+function freeNotes(fresh) {
+  const f = state.free;
+  if (!f || !fresh.length) return;
+  if (f.kind === 'impro') {
+    if (f.phase !== 'play') return;
+    f.notes.push(...fresh);
+    const el = $('#f-live');
+    if (el) el.innerHTML = improLive();
+    return;
+  }
+  if (!f.videoId || f.phase === 'done') return;
+  f.notes.push(...fresh);
+  if (f.phase === 'listen') { const h = C.homeOf(state.held); if (h) f.heard = h; }
+  if (f.phase === 'bass') {
+    const lo = Math.min(...fresh);
+    if (lo < 60 && f.bass[f.bass.length - 1] !== T.pc(lo) && f.bass.length < 8) f.bass.push(T.pc(lo));
+  }
+  renderFree();
+}
+
+function freePedal() {
+  const f = state.free;
+  if (f && f.kind === 'ear' && f.phase === 'listen' && f.heard) setHome(f.heard);
+}
+
+function setHome(h) {
+  const f = state.free;
+  f.home = h; f.phase = 'bass'; f.bass = [];
+  renderFree();
+}
+
+function improLive() {
+  const f = state.free;
+  const set = new Set(F.improPcs(f.round));
+  const n = f.notes.length, inN = f.notes.filter((x) => set.has(T.pc(x))).length;
+  return n ? `${n} note${n > 1 ? 's' : ''} jouée${n > 1 ? 's' : ''} · <b>${Math.round((100 * inN) / n)} %</b> dans la gamme` : 'Lance la vidéo et joue : rien ne t’interrompra.';
+}
+
+function earGaugeHtml() {
+  const f = state.free;
+  if (f.notes.length < 6) return '';
+  const got = F.earGauge(f.notes);
+  const col = got === 7 ? 'good' : got >= 4 ? 'mid' : 'bad';
+  const txt = got === 7 ? 'Les 7 notes d’une même gamme, d’affilée : cherche maintenant celle où la musique se pose.'
+    : got <= 1 ? 'Ta dernière note sort de la série : elle repart de zéro.'
+    : `${got} notes sur 7 d’une même gamme, d’affilée : cherche les autres.`;
+  return `<div class="gauge ${col}"><span class="gauge-bar"><i style="width:${Math.round((100 * got) / 7)}%"></i></span><b>${got}/7</b><small>${txt}</small></div>`;
+}
+
+/** Le miroir : à quelle gamme font penser les notes jouées, comparé à la maison choisie. */
+function mirrorHtml(f) {
+  const m = F.earMirror(f.notes);
+  if (!m) return 'Joue encore quelques notes sur le morceau : je te dirai à quelle gamme elles font penser.';
+  const h = f.home, kn = esc(T.keyName(m.key, fr()));
+  if (m.key.tonic === h.tonic && m.key.mode === h.mode) return `✓ Tes notes vont dans le même sens : elles font penser à <b>${kn}</b>.`;
+  const rel = h.mode !== m.key.mode && T.pc(h.tonic + (h.mode === 'major' ? 9 : 3)) === m.key.tonic;
+  if (rel) return `Tes notes vont avec ta gamme ; on pourrait aussi la lire depuis <b>${kn}</b>, sa relative (mêmes notes). C’est la note où la musique se pose qui tranche : réécoute la fin d’une phrase.`;
+  return `Tes notes font plutôt penser à <b>${kn}</b>. Réécoute la note où la musique se pose, puis rejoue la gamme de ta maison sur le morceau : si des notes sonnent faux, change de maison.`;
+}
+
+function renderFree() {
+  const f = state.free;
+  const card = $('#d-card');
+  if (!f || !card) return;
+  $('#d-step').textContent = f.kind === 'impro' ? `${F.styleOf(f.round).title} · ${T.keyName(F.improKey(f.round), fr())}` : '';
+  let html = '';
+  if (f.kind === 'impro') {
+    const key = F.improKey(f.round), st = F.styleOf(f.round), kn = esc(T.keyName(key, fr()));
+    if (f.phase === 'pick') {
+      html = `<div class="d-key">🎹 Impro sur backing track</div>
+        <div class="d-big">${esc(st.title)} en ${kn}</div>
+        <div class="d-sub">La ${esc(st.scale)} est allumée sur le clavier : ${chipsOf(F.improPcs(f.round), key)}</div>
+        <div class="d-sub">${f.videoId ? 'Le fond musical est prêt.' : 'Choisis un fond musical à droite (ou joue sans).'} Puis lance le chrono : pas d’interruption, explore, trompe-toi, recommence. Le bilan vient à la fin.</div>
+        <div class="d-actions"><button class="btn primary" data-fa="go5">▶ 5 min</button><button class="btn" data-fa="go10">▶ 10 min</button>
+          <button class="btn" data-fa="redraw">🎲 Autre tirage</button>${f.videoId ? '<button class="btn" data-fa="video">Autre vidéo</button>' : ''}</div>`;
+    } else if (f.phase === 'play') {
+      html = `<div class="d-key">${esc(st.title)} en ${kn}</div>
+        <div class="d-big f-timer" id="f-timer">${fmtTime((f.end - Date.now()) / 1000)}</div>
+        <div class="d-sub">${chipsOf(F.improPcs(f.round), key)}</div>
+        <div class="d-msg" id="f-live">${improLive()}</div>
+        <div class="d-actions"><button class="btn" data-fa="stop">■ Terminer</button></div>`;
+    } else {
+      const r = f.report, name = (p) => esc(T.spell(p, key, fr()));
+      html = `<div class="d-key">Bilan · ${esc(st.title)} en ${kn}</div>
+        <div class="d-big">${r.total ? r.inPct + ' %' : '—'}<small class="f-unit"> dans la gamme</small></div>
+        <div class="d-sub">${r.total} note${r.total > 1 ? 's' : ''} en ${f.played} min${f.gained ? ` · <b>+${f.gained} points</b>` : ''}</div>
+        ${r.top.length ? `<div class="d-sub">Tes notes préférées : ${r.top.map((x) => `<b>${name(x.pc)}</b> (${esc(x.deg)}) ×${x.n}`).join(', ')}</div>` : ''}
+        ${r.total && r.never.length > 3 ? `<div class="d-sub">Jamais jouées : ${r.never.map(name).join(', ')}</div>` : ''}
+        <ul class="f-tips">${r.tips.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+        <div class="d-actions"><button class="btn primary" data-fa="again">↻ Encore, même fond</button><button class="btn" data-fa="redraw">🎲 Autre tirage</button><button class="btn" data-fa="home">Accueil</button></div>`;
+    }
+  } else if (!f.videoId) {
+    html = `<div class="d-key">🎧 L’oreille sur un vrai morceau</div>
+      <div class="d-big">Choisis un morceau</div>
+      <div class="d-sub">À droite, une recherche au hasard. Sur ce morceau, tu chercheras sans aide :</div>
+      <ol class="f-steps"><li>la note où la musique se pose (la maison) ;</li><li>les notes qui vont avec (la gamme) ;</li><li>la basse des premiers accords.</li></ol>
+      <div class="d-sub">Pas de réponse officielle : l’appli te renvoie un miroir de ce que tu as joué.</div>
+      <div class="d-actions"><button class="btn" data-fa="redraw">🎲 Autre recherche</button></div>`;
+  } else if (f.phase === 'listen') {
+    const hn = f.heard ? esc(T.keyName(f.heard, fr())) : '';
+    html = `<div class="d-key">${esc(f.title || 'Ton morceau')}</div>
+      <ol class="f-steps">
+        <li>Écoute 30 secondes sans jouer.</li>
+        <li>Trouve la note où la musique se pose : souvent la dernière note d’une phrase.</li>
+        <li>Cherche les notes qui vont avec, en jouant par-dessus.</li>
+        <li>Joue l’accord de la maison (majeur ou mineur), puis valide.</li></ol>
+      ${earGaugeHtml()}
+      <div class="d-msg">${f.heard ? `Accord de maison entendu : <b>${hn}</b>. Valide-le si c’est ta maison (ou appuie sur la pédale).` : 'Joue l’accord de ta maison (3 notes) pour pouvoir le valider.'}</div>
+      <div class="d-actions">${f.heard ? `<button class="btn primary" data-fa="home-ok">✓ Ma maison : ${hn}</button>` : ''}
+        <button class="btn" data-fa="video">Autre vidéo</button><button class="btn" data-fa="finish">Terminer</button></div>`;
+  } else {
+    const key = f.home, kn = esc(T.keyName(key, fr()));
+    const done = f.phase === 'done';
+    html = `<div class="d-key">${esc(f.title || 'Ton morceau')}</div>
+      <div class="d-big">${kn}</div>
+      <div class="d-sub">${mirrorHtml(f)}</div>
+      ${done ? '' : '<div class="d-sub"><b>Dernière mission :</b> relève la basse des 3 ou 4 premiers accords. Joue-les une à une à la main gauche, sous le Do du milieu : elles s’écrivent ici, avec leur degré.</div>'}
+      <div class="f-bass">${f.bass.length ? f.bass.map((p) => `<span class="f-chip"><b>${esc(T.spell(p, key, fr()))}</b><i>${F.bassDegree(p, key)}</i></span>`).join('<span class="f-arrow">→</span>') : '<span class="f-empty">Les basses apparaîtront ici</span>'}</div>
+      ${done ? `<div class="d-sub">Bravo, une écoute de plus${f.gained ? ` · <b>+${f.gained} points</b>` : ''}. Tu peux garder ce morceau pour relever toute sa grille.</div>` : ''}
+      <div class="d-actions">${done ? '<button class="btn primary" data-fa="redraw">🎲 Un autre morceau</button><button class="btn" data-fa="keep">➕ Ajouter à mes morceaux</button><button class="btn" data-fa="home">Accueil</button>'
+        : '<button class="btn primary" data-fa="finish">✓ Terminer</button><button class="btn" data-fa="clear">↺ Effacer les basses</button><button class="btn" data-fa="rehome">Changer de maison</button>'}</div>`;
+  }
+  card.innerHTML = html;
+  card.querySelectorAll('[data-fa]').forEach((b) => { b.onclick = () => freeAction(b.dataset.fa); });
+}
+
+function freeAction(a) {
+  const f = state.free;
+  if (a === 'home') { location.hash = '#/'; return; }
+  if (a === 'video') { freeFinder(); if (f.kind === 'ear') f.phase = 'listen'; renderFree(); return; }
+  if (a === 'redraw') {
+    const st = freeStats();
+    if (f.kind === 'impro') f.round = F.improRound(Math.random, st.impro, f.round);
+    else { let q = f.query; for (let i = 0; i < 6 && q === f.query; i++) q = F.earQuery(Math.random, st.ear); f.query = q; f.home = null; f.bass = []; f.phase = 'listen'; }
+    f.phase = f.kind === 'impro' ? 'pick' : 'listen';
+    freeFinder(); renderFree(); renderKeys();
+    return;
+  }
+  if (a === 'go5' || a === 'go10' || a === 'again') {
+    if (a !== 'again') f.mins = a === 'go5' ? 5 : 10;
+    f.phase = 'play'; f.notes = []; f.end = Date.now() + f.mins * 60e3; f.start = Date.now();
+    if (state.player && !state.player.playing()) state.player.toggle();
+    clearInterval(state.ftick);
+    state.ftick = setInterval(() => {
+      const left = (f.end - Date.now()) / 1000;
+      const el = $('#f-timer');
+      if (el) el.textContent = fmtTime(left);
+      if (left <= 0) freeAction('stop');
+    }, 500);
+    renderFree();
+    return;
+  }
+  if (a === 'stop') {
+    clearInterval(state.ftick);
+    if (state.player && state.player.playing()) state.player.toggle();
+    f.played = Math.max(1, Math.round((Date.now() - f.start) / 60e3));
+    f.report = F.improReport(f.notes, f.round);
+    f.phase = 'report';
+    f.gained = f.report.total >= 20 ? (f.played >= 8 ? 30 : 20) : 0;
+    freeDone('impro', f.gained);
+    renderFree();
+    if (f.report.total >= 20) playChime();
+    return;
+  }
+  if (a === 'home-ok' && f.heard) { setHome(f.heard); return; }
+  if (a === 'rehome') { f.home = null; f.heard = null; f.phase = 'listen'; renderFree(); return; }
+  if (a === 'clear') { f.bass = []; renderFree(); return; }
+  if (a === 'finish') {
+    if (!f.home) { location.hash = '#/'; return; }
+    f.phase = 'done';
+    f.gained = 20;
+    freeDone('ear', f.gained);
+    renderFree();
+    playChime();
+    return;
+  }
+  if (a === 'keep') {
+    const song = songForVideo(f.videoId, f.title);
+    if (!song.key && f.home) { song.key = f.home; store.touch(song); }
+    toast('Dans tes morceaux : tu pourras y relever toute sa grille');
+  }
+}
+
+function freeDone(kind, xp) {
+  const st = freeStats(), day = D.dayOf();
+  if (st.day !== day) { st.day = day; st.kinds = {}; }
+  st.kinds[kind] = true;
+  st[kind] = (st[kind] || 0) + 1;
+  store.save();
+  if (xp) addXp({ xp, solved: false });
+  renderGameBar();
+}
+
 function route() {
   const lk = location.hash.match(/^#\/relier\/([\w-]+)/);
   if (lk) { linkDevice(lk[1]); return; }
   if (location.hash === '#/memo') { showMemo(); return; }
   if (location.hash === '#/seance') { openDrills(); return; }
+  const fm = location.hash.match(/^#\/libre\/(ear|impro)$/);
+  if (fm) { openFree(fm[1]); return; }
   const m = location.hash.match(/^#\/morceau\/([\w-]+)/);
   if (m && store.getSong(m[1])) openSong(m[1]);
   else showLibrary();
