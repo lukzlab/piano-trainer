@@ -159,3 +159,10 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 - Boussole de l'écran d'étude : bouton « 🔍 Où vit cette note ? » (réglage `settings.where`). Les notes posées (gardées après lâcher, `state.whereNotes`) allument les tonalités majeures qui les contiennent, et leurs relatives (`T.keysContaining`) : une note = arc de 7 cases, un accord majeur = 3. Pas dans les exercices ni les défis (ça donnerait la réponse).
 - Échauffement : `P.MOTIF` (id 'motif', kind 'degree', hors parcours, n: 0), 4 exercices en tête de chaque séance dès que l'étape « triades » est validée ; 35 % en mineur. Leçon la première fois, avec le motif Maj min min Maj Maj min dim. Le motif reste écrit dans la consigne.
 - Vidéo des défis : bouton « 🧭 Boussole » (la roue par-dessus la vidéo, qui continue de jouer).
+
+## Défis : parties, outils vidéo, tonalité sur la roue, frise (31/12)
+- SONGS.parts : [[nom, grille]] ; makeChallenge renvoie parts [{name, from, to, barFrom, barTo}], chaque accord porte `part`. Basse écrite (A/C#) exigée par same().
+- Défi vidéo : barre sous la vidéo (5 s, ×0,5/×0,75/×1, A, B, Boucle) ; repères de parties dans settings.challengeMarks["song:video"][partie] (📍, ▶ temps, ⟳ en boucle).
+- Phase tonalité : toucher une case de la boussole = candidat. Puce de tonalité : vert attendue, orange transposée (vidéo), rouge refusée (synthé).
+- Frise « Les 7 accords de la gamme » (settings.strip, affichée par défaut) : degré joué allumé, degrés trouvés soulignés, clic = écouter.
+- Gammes : plus de passage par appui long (pédale ou Suivant). Jauge : notes différentes d'affilée sur 7.
