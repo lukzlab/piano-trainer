@@ -459,10 +459,11 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
  * Un chemin sur la boussole : le tour des majeures, le tour des mineures (6 cases à la suite,
  * dans un sens ou dans l'autre), ou un chemin au hasard de case voisine en case voisine.
  */
-export function circleRound(rng = Math.random, sessions = 0) {
+export function circleRound(rng = Math.random, sessions = 0, force = null, avoid = null) {
   const kinds = sessions >= 1 ? ['maj', 'min', 'walk', 'walk'] : ['maj', 'min'];
-  const kind = pick(kinds, rng);
-  const start = Math.floor(rng() * 12);
+  const kind = force || pick(kinds, rng);
+  let start = Math.floor(rng() * 12);
+  if (avoid !== null && start === avoid) start = (start + 1 + Math.floor(rng() * 11)) % 12; // « autre départ » : jamais le même
   const dir = rng() < 0.5 ? 7 : 5; // 7 : vers la droite (un dièse de plus), 5 : vers la gauche
   let chords;
   if (kind !== 'walk') {
@@ -484,7 +485,7 @@ export function circleRound(rng = Math.random, sessions = 0) {
   const first = chords[0];
   const key = { tonic: first.root, mode: first.quality === 'm' ? 'minor' : 'major' };
   const title = kind === 'maj' ? 'Le tour des majeures' : kind === 'min' ? 'Le tour des mineures' : 'Un chemin au hasard';
-  return { sig: kind + start + dir, key, title, circle: true, chords, midis: voiceAll(chords) };
+  return { sig: kind + start + dir, key, title, circle: true, circleKind: kind, start, chords, midis: voiceAll(chords) };
 }
 
 /** La main droite a-t-elle bougé sans sauter ? (chaque note à 2 demi-tons au plus d'une note d'avant) */

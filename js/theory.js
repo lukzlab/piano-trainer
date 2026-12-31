@@ -214,7 +214,7 @@ export function identifyChord(midis) {
       if (!ok) continue;
       // Un accord réduit à deux notes n'est un accord que si c'est une quinte.
       if (pcs.length === 2 && q.id !== '5') continue;
-      let score = 100 - SIMPLICITY[q.id] - omitted * 15;
+      let score = 100 - SIMPLICITY[q.id] - omitted * 45; // un accord complet passe avant un accord à qui il manque une note, même renversé
       if (root === bass) score += 40;
       if (!best || score > best.score) best = { root, quality: q.id, bass, score };
     }

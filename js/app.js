@@ -1573,6 +1573,7 @@ function drillNotes(kind) {
   // Après une réussite (avec erreur ou indice), jouer un nouvel accord passe aussi au suivant.
   if (d.done) {
     if (d.def.kind === 'scale' && !d.inv) { scaleAgain(kind); return; }
+    if (d.data && d.data.circle) return; // il choisit : autre départ, ou suivant (pédale)
     if (kind === 'off') d.freed = true; else if (kind === 'on' && d.freed) nextRound();
     return;
   }
@@ -1736,6 +1737,21 @@ function drillAnswer(choice) {
   drillSound();
 }
 
+/** Le tour du cercle : refaire le même genre de chemin depuis une autre case, sans compter un exercice de plus. */
+function circleAgain() {
+  const d = state.drill;
+  if (!d || !d.data || !d.data.circle) return;
+  if (d.done) { d.ok--; if (d.lastClean) d.first--; }
+  clearTimeout(d.autoT);
+  d.data = P.circleRound(Math.random, d.ctx.sessions, d.data.circleKind, d.data.start);
+  d.last = d.data;
+  Object.assign(d, { done: false, tries: 0, hint: 0, step: 0, msg: '', wrong: [] });
+  d.chainPrev = null;
+  state.armedAt = state.plays;
+  showKeys(null);
+  renderDrill();
+}
+
 function drillSuccess(res = {}) {
   const d = state.drill;
   d.done = true;
@@ -1747,7 +1763,8 @@ function drillSuccess(res = {}) {
   gain({ clean, key: d.data.key, step: drillItem(d) });
   d.reps = 0; d.rstep = 0;
   // Réussi du premier coup : on enchaîne tout seul, le temps de voir le ✓ (et d'entendre l'accord).
-  if ((clean || d.chrono) && (d.def.kind !== 'scale' || d.inv)) {
+  d.lastClean = clean;
+  if ((clean || d.chrono) && (d.def.kind !== 'scale' || d.inv) && !d.data.circle) {
     d.auto = true;
     const round = d.round;
     clearTimeout(d.autoT);
@@ -2012,7 +2029,7 @@ function renderDrill() {
   const hearable = d.inv || !step || ['ear', 'chain', 'scale'].includes(def.kind) && !(def.id === 'relatives' && !d.done);
   const hearLabel = d.inv || def.kind === 'ear' || !step ? '▶ Réécouter' : '▶ Écouter';
   const actions = d.done
-    ? `<button class="btn primary" data-da="next">${last ? (d.i + 1 >= d.plan.length ? 'Voir le bilan' : 'Exercice suivant') : 'Suivant'} →</button>
+    ? `${d.data.circle ? '<button class="btn" data-da="again">↻ Même tour, autre départ</button>' : ''}<button class="btn primary" data-da="next">${last ? (d.i + 1 >= d.plan.length ? 'Voir le bilan' : 'Exercice suivant') : 'Suivant'} →</button>
        <button class="btn" data-da="hear">▶ Réécouter</button>`
     : `${hearable && def.id !== 'tension' ? `<button class="btn" data-da="hear">${def.id === 'tour' ? '▶ Écouter la suite' : hearLabel}</button>` : ''}
        ${def.id === 'tension' ? '<button class="btn" data-da="hear">▶ Réécouter</button>' : ''}
@@ -2024,7 +2041,7 @@ function renderDrill() {
     <div class="d-actions">${actions}</div>
     <div class="d-foot">${d.done ? (d.def.kind === 'scale' && !d.inv ? 'Rejoue-la autant de fois que tu veux. Pour passer : pédale ou Suivant.' : d.auto ? 'Du premier coup : on passe à la suite…' : 'Pour continuer : touche Suivant, la pédale, ou joue directement la suite.') : hearable ? 'Pédale : réécouter' : ''}</div>`;
   $('#d-card').querySelectorAll('[data-da]').forEach((b) => {
-    b.onclick = () => ({ next: nextRound, hear: drillSound, hint: drillHint, skip: drillSkip, lesson: openLesson, task: () => { d.showTask = !d.showTask; renderDrill(); } })[b.dataset.da]();
+    b.onclick = () => ({ next: nextRound, again: circleAgain, hear: drillSound, hint: drillHint, skip: drillSkip, lesson: openLesson, task: () => { d.showTask = !d.showTask; renderDrill(); } })[b.dataset.da]();
   });
   $('#d-card').querySelectorAll('[data-choice]').forEach((b) => { b.onclick = () => drillAnswer(b.dataset.choice); });
   renderKeys();
