@@ -1389,6 +1389,7 @@ function nextDrill() {
   if (isStep(d.def)) {
     const e = store.pathProgress()[d.def.id];
     d.ctx = P.startStep(d.def, e?.sessions || 0, Math.random, it.focus || null);
+    if (d.def.id === 'cercle') d.ctx.songPaths = P.songPaths(store.songs());
     if (!e && !d.review && !d.inv && !d.daily && !d.chrono) { openLesson(); return; } // première fois : la leçon d'abord
   }
   if (d.chrono) {
@@ -1743,7 +1744,7 @@ function circleAgain() {
   if (!d || !d.data || !d.data.circle) return;
   if (d.done) { d.ok--; if (d.lastClean) d.first--; }
   clearTimeout(d.autoT);
-  d.data = P.circleRound(Math.random, d.ctx.sessions, d.data.circleKind, d.data.start);
+  d.data = P.circleRound(Math.random, d.ctx.sessions, d.data.circleKind, d.data.circleKind === 'song' ? { song: d.data.song, start: d.data.start } : d.data.start, d.ctx.songPaths || []);
   d.last = d.data;
   Object.assign(d, { done: false, tries: 0, hint: 0, step: 0, msg: '', wrong: [] });
   d.chainPrev = null;
@@ -2003,8 +2004,8 @@ function renderDrill() {
         <div class="d-sub">Majuscule = accord majeur, minuscule = mineur. Le nom de chaque accord apparaît quand tu l’as joué.</div>`;
     }
     if (def.kind === 'chain' && d.data.circle) {
-      body = `<div class="d-key">Suis le chemin tracé sur la boussole</div><div class="d-big">${esc(d.data.title)}</div>
-        <div class="d-chips">${d.data.chords.map((c, i) => `<span class="d-chip ${i < d.step || d.done ? 'ok' : i === d.step ? 'cur' : ''}"><b>${nm(c)}</b><i>${i === 0 ? 'départ' : i < d.step || d.done ? '✓' : ''}</i></span>`).join('')}</div>
+      body = `<div class="d-key">${d.data.circleKind === 'song' ? 'Le chemin de ton morceau, en ' + kn : 'Suis le chemin tracé sur la boussole'}</div><div class="d-big">${esc(d.data.title)}</div>
+        <div class="d-chips">${d.data.chords.map((c, i) => `<span class="d-chip ${i < d.step || d.done ? 'ok' : i === d.step ? 'cur' : ''}"><b>${nm(c)}</b><i>${d.data.circleKind === 'song' ? esc(T.analyze(c, k).roman) : i === 0 ? 'départ' : i < d.step || d.done ? '✓' : ''}</i></span>`).join('')}</div>
         <div class="d-sub">À chaque pas, garde la note commune et glisse les autres d’un petit pas : la main ne doit pas sauter.</div>`;
     } else if (def.kind === 'chain') {
       body = `<div class="d-key">En ${kn}, joue dans l’ordre</div><div class="d-big">${esc(d.data.title)}</div>
@@ -2029,7 +2030,7 @@ function renderDrill() {
   const hearable = d.inv || !step || ['ear', 'chain', 'scale'].includes(def.kind) && !(def.id === 'relatives' && !d.done);
   const hearLabel = d.inv || def.kind === 'ear' || !step ? '▶ Réécouter' : '▶ Écouter';
   const actions = d.done
-    ? `${d.data.circle ? '<button class="btn" data-da="again">↻ Même tour, autre départ</button>' : ''}<button class="btn primary" data-da="next">${last ? (d.i + 1 >= d.plan.length ? 'Voir le bilan' : 'Exercice suivant') : 'Suivant'} →</button>
+    ? `${d.data.circle ? `<button class="btn" data-da="again">↻ ${d.data.circleKind === 'song' ? 'Même morceau, autre accord de départ' : 'Même tour, autre départ'}</button>` : ''}<button class="btn primary" data-da="next">${last ? (d.i + 1 >= d.plan.length ? 'Voir le bilan' : 'Exercice suivant') : 'Suivant'} →</button>
        <button class="btn" data-da="hear">▶ Réécouter</button>`
     : `${hearable && def.id !== 'tension' ? `<button class="btn" data-da="hear">${def.id === 'tour' ? '▶ Écouter la suite' : hearLabel}</button>` : ''}
        ${def.id === 'tension' ? '<button class="btn" data-da="hear">▶ Réécouter</button>' : ''}
@@ -2089,7 +2090,7 @@ function drillWheel() {
   if (d.data.circle) {
     const cur = d.data.chords[Math.min(d.step, d.data.chords.length - 1)];
     const center = d.done ? { name: '✓', sub: 'arrivé' } : { name: T.chordName(cur, k, fr()), sub: d.step ? 'à jouer' : 'départ' };
-    el.innerHTML = renderWheel({ key: null, live: state.live, path, fr: fr(), center });
+    el.innerHTML = renderWheel({ key: d.data.circleKind === 'song' ? k : null, live: state.live, path, fr: fr(), center });
     return;
   }
   el.innerHTML = renderWheel({ key: hideKey ? null : !d.done && d.data.wheelKey ? d.data.wheelKey : k, live: ear ? null : la && la.rootless ? la.rootless : state.live, path, fr: fr() });

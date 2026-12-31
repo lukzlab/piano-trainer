@@ -181,3 +181,21 @@ test('le tour du cercle : des cases voisines, des positions qui ne sautent pas',
     }
   }
 });
+
+test('le tour du cercle : le chemin de mon morceau', async () => {
+  const { circleRound, songPaths } = await import('../js/path.js');
+  const song = { id: 's1', title: 'Bruno', key: { tonic: 0, mode: 'minor' }, sections: [
+    { name: 'Intro', chords: [{ root: 8, quality: 'maj' }, { root: 8, quality: 'maj' }, { root: 11, quality: 'dim', bass: 5 }, { root: 7, quality: 'maj', bass: 11 }, { root: 0, quality: 'm' }] },
+    { name: 'Vide', chords: [{ root: 0, quality: 'm' }] },
+  ] };
+  const paths = songPaths([song]);
+  assert.equal(paths.length, 1);
+  assert.equal(paths[0].title, 'Bruno · Intro');
+  assert.equal(paths[0].chords.length, 4); // le La♭ répété ne compte qu'une fois
+  const r = circleRound(() => 0.1, 0, 'song', null, paths);
+  assert.equal(r.circleKind, 'song');
+  assert.equal(r.chords[0].root, 8);
+  const again = circleRound(() => 0.1, 0, 'song', { song: r.song, start: r.start }, paths);
+  assert.notEqual(again.start, r.start);
+  assert.equal(again.chords.length, 4);
+});

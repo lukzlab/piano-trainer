@@ -1,7 +1,7 @@
 // Le parcours : des étapes courtes, de l'accord de base aux défis de la séance.
 // Chaque étape = une mini-leçon + des exercices au clavier sur une seule idée.
 // Logique seule (tirage, vérification), sans navigateur : testée avec `node --test tests/`.
-import { pc, chordName, toneNames, spell, keyName, QUALITIES } from './theory.js';
+import { pc, chordName, toneNames, spell, keyName, QUALITIES, guessKeys } from './theory.js';
 import { voice, voiceAll, matches } from './jazz.js';
 
 // Tonalités dans l'ordre du cercle : les plus simples d'abord, le cercle s'agrandit avec la pratique.
@@ -443,7 +443,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
     const chords = suite.map((r) => chord(key.tonic + DEG[r].off, DEG[r].q));
     return { sig: suite.join() + key.tonic, key, suite, second: !!again, romans: suite, chords, midis: voiceAll(chords) };
   }
-  if (step.id === 'cercle') return fresh(() => circleRound(rng, s));
+  if (step.id === 'cercle') return fresh(() => circleRound(rng, s, null, null, ctx.songPaths || []));
   if (step.kind === 'chain') {
     return fresh(() => {
       const p = pick(CHAINS.filter((c) => s >= 1 || c.chords.length === 4 && c.mode === 'major'), rng);
@@ -459,9 +459,11 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
  * Un chemin sur la boussole : le tour des majeures, le tour des mineures (6 cases à la suite,
  * dans un sens ou dans l'autre), ou un chemin au hasard de case voisine en case voisine.
  */
-export function circleRound(rng = Math.random, sessions = 0, force = null, avoid = null) {
+export function circleRound(rng = Math.random, sessions = 0, force = null, avoid = null, songs = []) {
   const kinds = sessions >= 1 ? ['maj', 'min', 'walk', 'walk'] : ['maj', 'min'];
+  if (songs.length) kinds.push('song', 'song'); // tes morceaux reviennent souvent
   const kind = force || pick(kinds, rng);
+  if (kind === 'song' && songs.length) return songRound(rng, songs, avoid);
   let start = Math.floor(rng() * 12);
   if (avoid !== null && start === avoid) start = (start + 1 + Math.floor(rng() * 11)) % 12; // « autre départ » : jamais le même
   const dir = rng() < 0.5 ? 7 : 5; // 7 : vers la droite (un dièse de plus), 5 : vers la gauche
@@ -486,6 +488,40 @@ export function circleRound(rng = Math.random, sessions = 0, force = null, avoid
   const key = { tonic: first.root, mode: first.quality === 'm' ? 'minor' : 'major' };
   const title = kind === 'maj' ? 'Le tour des majeures' : kind === 'min' ? 'Le tour des mineures' : 'Un chemin au hasard';
   return { sig: kind + start + dir, key, title, circle: true, circleKind: kind, start, chords, midis: voiceAll(chords) };
+}
+
+/**
+ * Les chemins de tes morceaux : une partie (au moins 3 accords différents), avec ses accords
+ * tels que tu les as relevés, renversements compris, 8 au plus.
+ */
+export function songPaths(songs) {
+  const out = [];
+  for (const song of songs || []) {
+    const all = song.sections.flatMap((s) => s.chords);
+    const key = song.key || guessKeys(all)[0];
+    if (!key) continue;
+    for (const sec of song.sections) {
+      const chords = [];
+      for (const c of sec.chords) {
+        const ch = { root: c.root, quality: c.quality, bass: c.bass ?? c.root };
+        const prev = chords[chords.length - 1];
+        if (prev && prev.root === ch.root && prev.quality === ch.quality && prev.bass === ch.bass) continue;
+        chords.push(ch);
+      }
+      if (new Set(chords.map((c) => c.root + c.quality)).size < 3) continue;
+      out.push({ id: song.id + ':' + sec.name, title: song.title + ' · ' + sec.name, key, chords: chords.slice(0, 8) });
+    }
+  }
+  return out;
+}
+
+/** Un chemin tiré de tes morceaux ; « autre départ » : la même partie, commencée sur un autre accord. */
+function songRound(rng, songs, avoid = null) {
+  const p = avoid && avoid.song ? songs.find((x) => x.id === avoid.song) || pick(songs, rng) : pick(songs, rng);
+  let start = 0;
+  if (avoid && avoid.song === p.id) start = (avoid.start + 1 + Math.floor(rng() * (p.chords.length - 1))) % p.chords.length;
+  const chords = [...p.chords.slice(start), ...p.chords.slice(0, start)];
+  return { sig: 'song' + p.id + start, key: p.key, title: p.title, circle: true, circleKind: 'song', song: p.id, start, chords, midis: voiceAll(chords) };
 }
 
 /** La main droite a-t-elle bougé sans sauter ? (chaque note à 2 demi-tons au plus d'une note d'avant) */
