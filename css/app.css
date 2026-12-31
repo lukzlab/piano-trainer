@@ -430,7 +430,7 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .drill-wheel.video { aspect-ratio: auto; max-width: none; width: 100%; min-width: 0; align-items: stretch; }
 .drill:has(.drill-wheel.video) .drill-main { grid-template-columns: minmax(300px, 0.85fr) minmax(0, 1.15fr); }
 .chal-video { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; justify-content: center; min-height: 0; overflow-y: auto; }
-.chal-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: 100%; background: #000; border-radius: var(--r); overflow: hidden; }
+.chal-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100% - 52px); background: #000; border-radius: var(--r); overflow: hidden; }
 .chal-frame iframe, .chal-frame > div { position: absolute; inset: 0; width: 100%; height: 100%; }
 .d-msg i.r { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--text3); }
 
@@ -628,3 +628,28 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .drill-card > * { flex-shrink: 0; }
 .drill-card > .d-actions { position: sticky; bottom: -18px; z-index: 2; background: var(--panel); padding: 10px 0 12px; margin-bottom: -10px; box-shadow: 0 -10px 12px -6px var(--panel); }
 @media (max-height: 720px) { .drill-card > .d-actions { bottom: -12px; } }
+
+/* défis vidéo : outils sous la vidéo, repères de parties */
+.chal-tools { margin-top: 8px; flex: none; }
+.d-part-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.d-part-head .d-part-name { margin: 0 6px 0 0; }
+.pm { border: 1px solid var(--line2); background: var(--bg); color: var(--text2); border-radius: 8px; padding: 3px 8px; font-size: 12px; cursor: pointer; }
+.pm:active { background: var(--accent-soft); }
+/* la tonalité validée : vert = attendue, orange = version transposée, rouge = pas la maison */
+.d-chip.key.ok { border-color: #4caf6a; background: rgba(76, 175, 106, 0.16); }
+.d-chip.key.moved { border-style: solid; border-color: #e0a43a; background: rgba(224, 164, 58, 0.16); }
+.d-chip.key.bad { border-style: solid; border-color: #d9534f; background: rgba(217, 83, 79, 0.16); animation: shake 0.3s; }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+/* la frise des 7 degrés */
+.d-strip-wrap { display: flex; flex-direction: column; gap: 6px; }
+.strip-btn { align-self: flex-start; }
+.strip-btn.on { color: var(--accent); }
+.d-strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.deg-cell { display: flex; flex-direction: column; align-items: center; padding: 5px 2px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); color: var(--text2); cursor: pointer; }
+.deg-cell i { font-style: normal; font-family: var(--mono); font-size: 12px; color: var(--text3); }
+.deg-cell b { font-size: 15px; }
+.deg-cell.got { border-color: rgba(208, 140, 62, 0.5); }
+.deg-cell.on { background: #f2d593; border-color: #f2d593; color: #1a1408; }
+.deg-cell.on i { color: rgba(26, 20, 8, 0.7); }
+.deg-cell { min-width: 0; overflow: hidden; }
+.deg-cell b { font-size: clamp(12px, 1.15vw, 15px); white-space: nowrap; }
