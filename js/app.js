@@ -1768,7 +1768,7 @@ function drillSuccess(res = {}) {
     if (def.kind === 'chord') d.msg = `✓ ${nmIn(t, k)} : ${notesIn(t, k)}.`;
     if (def.kind === 'degree') d.msg = `✓ Le <b>${esc(d.data.roman)}</b> de ${esc(T.keyName(k, fr()))}, c’est ${nmIn(t, k)} (${notesIn(t, k)}).`;
     if (def.kind === 'scale') d.msg = `✓ ${esc(d.data.answerName || d.data.big)} : ${esc(d.data.names.join(' '))}${d.data.why ? ' — ' + esc(d.data.why) : ''}.`;
-    if (def.kind === 'chain') d.msg = `✓ ${esc(d.data.title)} en ${esc(T.keyName(k, fr()))}, sans sauter.`;
+    if (def.kind === 'chain') d.msg = d.data.circle ? `✓ ${esc(d.data.title)}, sans sauter.` : `✓ ${esc(d.data.title)} en ${esc(T.keyName(k, fr()))}, sans sauter.`;
     if (def.kind === 'degseq') d.msg = `✓ ${esc(d.data.romans.join(' – '))} en ${esc(T.keyName(k, fr()))} : ${d.data.chords.map((c) => nmIn(c, k)).join(' – ')}.${d.data.second ? '' : ' Même suite, autre tonalité ensuite.'}`;
     if (def.kind === 'ear' && d.data.notePc !== undefined) {
       d.msg = `✓ Degré <b>${d.data.degree}</b> : ${esc(d.data.name)}. Écoute-la revenir vers la tonique.`;
@@ -1985,7 +1985,11 @@ function renderDrill() {
         <div class="d-chips">${d.data.chords.map((c, i) => `<span class="d-chip deg ${i < d.step || d.done ? 'ok' : i === d.step ? 'cur' : ''}"><b>${esc(d.data.romans[i])}</b><i>${i < d.step || d.done ? nm(c) : '?'}</i></span>`).join('')}</div>
         <div class="d-sub">Majuscule = accord majeur, minuscule = mineur. Le nom de chaque accord apparaît quand tu l’as joué.</div>`;
     }
-    if (def.kind === 'chain') {
+    if (def.kind === 'chain' && d.data.circle) {
+      body = `<div class="d-key">Suis le chemin tracé sur la boussole</div><div class="d-big">${esc(d.data.title)}</div>
+        <div class="d-chips">${d.data.chords.map((c, i) => `<span class="d-chip ${i < d.step || d.done ? 'ok' : i === d.step ? 'cur' : ''}"><b>${nm(c)}</b><i>${i === 0 ? 'départ' : i < d.step || d.done ? '✓' : ''}</i></span>`).join('')}</div>
+        <div class="d-sub">À chaque pas, garde la note commune et glisse les autres d’un petit pas : la main ne doit pas sauter.</div>`;
+    } else if (def.kind === 'chain') {
       body = `<div class="d-key">En ${kn}, joue dans l’ordre</div><div class="d-big">${esc(d.data.title)}</div>
         <div class="d-chips">${d.data.chords.map((c, i) => `<span class="d-chip ${i < d.step || d.done ? 'ok' : i === d.step ? 'cur' : ''}"><b>${nm(c)}</b><i>${esc(T.analyze(c, k).roman)}</i></span>`).join('')}</div>`;
     }
@@ -2063,7 +2067,14 @@ function drillWheel() {
   const hideKey = (d.inv && d.def.kind !== 'degseq' && d.def.kind !== 'degree') ? !d.done : (d.def.id === 'oreille' || d.def.kind === 'degree' || d.def.kind === 'degseq') && !d.done && !d.hint;
   const la = state.live && T.analyze(state.live, k);
   const chain = !d.inv && (d.def.id === 'tour' || d.def.kind === 'chain' || d.def.kind === 'degseq');
-  const path = chain ? d.data.chords.slice(0, d.done ? undefined : d.step) : [];
+  // Le tour du cercle : tout le chemin est tracé d'avance, c'est la carte à suivre.
+  const path = chain ? (d.data.circle ? d.data.chords : d.data.chords.slice(0, d.done ? undefined : d.step)) : [];
+  if (d.data.circle) {
+    const cur = d.data.chords[Math.min(d.step, d.data.chords.length - 1)];
+    const center = d.done ? { name: '✓', sub: 'arrivé' } : { name: T.chordName(cur, k, fr()), sub: d.step ? 'à jouer' : 'départ' };
+    el.innerHTML = renderWheel({ key: null, live: state.live, path, fr: fr(), center });
+    return;
+  }
   el.innerHTML = renderWheel({ key: hideKey ? null : !d.done && d.data.wheelKey ? d.data.wheelKey : k, live: ear ? null : la && la.rootless ? la.rootless : state.live, path, fr: fr() });
 }
 

@@ -161,3 +161,23 @@ test('échauffement : le motif des accords, en majeur et en mineur', async () =>
   for (let i = 0; i < 60; i++) { const r = P.makeRound(st, ctx, Math.random, last); modes.add(r.key.mode); assert.ok(r.roman && r.target); last = r; }
   assert.deepEqual([...modes].sort(), ['major', 'minor']);
 });
+
+test('le tour du cercle : des cases voisines, des positions qui ne sautent pas', async () => {
+  const { circleRound } = await import('../js/path.js');
+  const { pc } = await import('../js/theory.js');
+  let seed = 7; const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 40; i++) {
+    const r = circleRound(rng, 3);
+    assert.equal(r.chords.length, 6);
+    for (let k = 1; k < 6; k++) {
+      const a = r.chords[k - 1], b = r.chords[k];
+      const step = pc(b.root - a.root);
+      const neighbour = (a.quality === b.quality && (step === 7 || step === 5))
+        || (a.quality === 'maj' && b.quality === 'm' && step === 9) || (a.quality === 'm' && b.quality === 'maj' && step === 3);
+      assert.ok(neighbour, JSON.stringify([a, b]));
+      // la position proposée ne saute pas
+      const up = (v) => v.slice(1);
+      assert.ok(up(r.midis[k]).every((n) => up(r.midis[k - 1]).some((m) => Math.abs(m - n) <= 2)), JSON.stringify([r.midis[k - 1], r.midis[k]]));
+    }
+  }
+});

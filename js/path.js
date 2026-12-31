@@ -222,7 +222,18 @@ export const STEPS = [
     example: () => ({ chain: [chord(0, 'maj'), chord(5, 'maj'), chord(7, 'maj'), chord(0, 'maj')] }),
   },
   {
-    id: 'defis', n: 16, kind: 'drills', rounds: 0, title: 'Les défis : tension, transposition, oreille',
+    id: 'cercle', n: 16, kind: 'chain', rounds: 4, title: 'Le tour du cercle, sans sauter',
+    goal: 'Ancrer les accords en suivant la boussole, la main toujours au plus près.',
+    task: 'Suis le chemin tracé sur la boussole, accord par accord. Comme à l’étape précédente, ta main droite ne doit pas sauter : garde les notes communes et déplace les autres d’un petit pas.',
+    lesson: [
+      'Sur la boussole, deux cases voisines partagent <b>une note</b> (Do et Sol ont Sol en commun) ; une case et celle juste à l’intérieur (Do et Lam) en partagent <b>deux</b>.',
+      'Faire le tour du cercle, c’est enchaîner les 12 accords majeurs (ou mineurs) : à chaque pas, garde la note commune et glisse les deux autres d’un ton ou d’un demi-ton.',
+      'Les chemins au hasard mélangent les trois pas possibles : la case de droite, la case de gauche, ou la relative (vers l’intérieur ou l’extérieur).',
+    ],
+    example: () => ({ chain: [chord(0, 'maj'), chord(7, 'maj'), chord(2, 'maj'), chord(9, 'maj')] }),
+  },
+  {
+    id: 'defis', n: 17, kind: 'drills', rounds: 0, title: 'Les défis : tension, transposition, oreille',
     goal: 'Mélanger tout ce qui précède, sur de vraies situations de morceaux.',
     task: '',
     lesson: [],
@@ -432,6 +443,7 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
     const chords = suite.map((r) => chord(key.tonic + DEG[r].off, DEG[r].q));
     return { sig: suite.join() + key.tonic, key, suite, second: !!again, romans: suite, chords, midis: voiceAll(chords) };
   }
+  if (step.id === 'cercle') return fresh(() => circleRound(rng, s));
   if (step.kind === 'chain') {
     return fresh(() => {
       const p = pick(CHAINS.filter((c) => s >= 1 || c.chords.length === 4 && c.mode === 'major'), rng);
@@ -441,6 +453,38 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
     });
   }
   return null;
+}
+
+/**
+ * Un chemin sur la boussole : le tour des majeures, le tour des mineures (6 cases à la suite,
+ * dans un sens ou dans l'autre), ou un chemin au hasard de case voisine en case voisine.
+ */
+export function circleRound(rng = Math.random, sessions = 0) {
+  const kinds = sessions >= 1 ? ['maj', 'min', 'walk', 'walk'] : ['maj', 'min'];
+  const kind = pick(kinds, rng);
+  const start = Math.floor(rng() * 12);
+  const dir = rng() < 0.5 ? 7 : 5; // 7 : vers la droite (un dièse de plus), 5 : vers la gauche
+  let chords;
+  if (kind !== 'walk') {
+    const q = kind === 'maj' ? 'maj' : 'm';
+    chords = Array.from({ length: 6 }, (_, i) => chord(start + dir * i, q));
+  } else {
+    chords = [chord(start, rng() < 0.6 ? 'maj' : 'm')];
+    let lastMove = null;
+    while (chords.length < 6) {
+      const c = chords[chords.length - 1];
+      const rel = c.quality === 'maj' ? chord(c.root + 9, 'm') : chord(c.root + 3, 'maj');
+      const moves = [['r', chord(c.root + 7, c.quality)], ['l', chord(c.root + 5, c.quality)], ['x', rel]]
+        .filter(([m]) => !(lastMove === 'r' && m === 'l') && !(lastMove === 'l' && m === 'r') && !(lastMove === 'x' && m === 'x'));
+      const [m, next] = pick(moves, rng);
+      lastMove = m;
+      chords.push(next);
+    }
+  }
+  const first = chords[0];
+  const key = { tonic: first.root, mode: first.quality === 'm' ? 'minor' : 'major' };
+  const title = kind === 'maj' ? 'Le tour des majeures' : kind === 'min' ? 'Le tour des mineures' : 'Un chemin au hasard';
+  return { sig: kind + start + dir, key, title, circle: true, chords, midis: voiceAll(chords) };
 }
 
 /** La main droite a-t-elle bougé sans sauter ? (chaque note à 2 demi-tons au plus d'une note d'avant) */
