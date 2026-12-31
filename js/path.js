@@ -527,7 +527,9 @@ function songRound(rng, songs, avoid = null) {
 /** La main droite a-t-elle bougé sans sauter ? (chaque note à 2 demi-tons au plus d'une note d'avant) */
 export function smooth(held, prevHeld) {
   if (!prevHeld || prevHeld.length < 2) return true;
-  const up = (xs) => [...xs].sort((a, b) => a - b).slice(1);
+  // La main droite : tout sauf la note la plus grave, et sans les octaves doublées
+  // (une note déjà présente plus bas dans la main droite, jouée en plus ou ajoutée par le clavier, ne compte pas).
+  const up = (xs) => { const v = [...xs].sort((a, b) => a - b); const r = v.slice(1); return r.filter((n, i) => !r.slice(0, i).some((m) => pc(m) === pc(n))); };
   const prev = up(prevHeld);
   return up(held).every((n) => prev.some((m) => Math.abs(m - n) <= 2));
 }
