@@ -2294,13 +2294,17 @@ function gaugeHtml() {
   const d = state.drill;
   const notes = d.knotes || [];
   if (d.keyFound || d.done || notes.length < 6) return '';
-  const fit = C.scaleFit(notes, d.base.key);
+  // Sur la vidéo, la version peut être transposée : on mesure la gamme du même type
+  // (majeure ou mineure) qui colle le mieux, sans dire laquelle, pour ne rien dévoiler.
+  const fit = d.mode === 'video'
+    ? Math.max(...Array.from({ length: 12 }, (_, t) => C.scaleFit(notes, { tonic: t, mode: d.base.key.mode })))
+    : C.scaleFit(notes, d.base.key);
   const pct = Math.round(100 * fit);
   const got = Math.round(fit * 7);
   const col = got === 7 ? 'good' : got >= 4 ? 'mid' : 'bad';
   const txt = got === 7 ? 'Les 7 notes de la gamme, d’affilée et sans fausse note. Cherche celle où la musique se pose, joue son accord et valide-le.'
     : got === 0 ? 'Ta dernière note sort de la gamme : la série repart de zéro.'
-    : got + ' notes sur 7 trouvées d’affilée, sans fausse note : cherche les autres.' + (d.mode === 'video' ? ' (La jauge suit la version d’origine : si ta vidéo est transposée, fie-toi à ton oreille.)' : '');
+    : got + ' notes sur 7 trouvées d’affilée, sans fausse note : cherche les autres.';
   return `<div class="gauge ${col}"><span class="gauge-bar"><i style="width:${pct}%"></i></span><b>${pct} %</b><small>${txt}</small></div>`;
 }
 
