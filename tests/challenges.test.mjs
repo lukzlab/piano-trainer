@@ -13,7 +13,11 @@ test('toutes les grilles se lisent', () => {
 
 test('Let It Be : C G Am F, sans répéter le C final', () => {
   const c = makeChallenge(songById('let-it-be'));
-  assert.deepEqual(c.chords.map((x) => chordName(x, c.key)), ['C', 'G', 'Am', 'F', 'C', 'G', 'F']);
+  const first = c.chords.slice(c.parts[0].from, c.parts[0].to);
+  assert.deepEqual(first.map((x) => chordName(x, c.key)), ['C', 'G', 'Am', 'F', 'C', 'G', 'F']);
+  const chorus = c.chords.slice(c.parts[1].from, c.parts[1].to);
+  assert.equal(c.parts[1].name, 'Refrain');
+  assert.deepEqual(chorus.map((x) => chordName(x, c.key)), ['Am', 'G', 'F', 'C', 'G', 'F', 'C']);
   assert.deepEqual(c.chords.slice(0, 4).map((x) => romanOf(x, c.key)), ['I', 'V', 'vi', 'IV']);
   const sb = makeChallenge(songById('stand-by-me'));
   assert.deepEqual(sb.chords.map((x) => chordName(x, sb.key)), ['A', 'F♯m', 'D', 'E']);
@@ -93,4 +97,24 @@ test('défi : la maison proposée, puis jugée', async () => {
   assert.deepEqual(judgeHome({ tonic: 0, mode: 'major' }, cMin), { kind: 'color', offset: 9 });
   assert.deepEqual(judgeHome({ tonic: 2, mode: 'minor' }, cMin), { kind: 'other', offset: 2 });
   assert.deepEqual(judgeHome({ tonic: 5, mode: 'major' }, cMin), { kind: 'other', offset: 2 });
+});
+
+test('défi en parties : intro, couplet, refrain, et la basse des renversements', async () => {
+  const { loopSteps } = await import('../js/challenges.js');
+  const h = makeChallenge(songById('hallelujah'));
+  assert.deepEqual(h.parts.map((p) => p.name), ['Intro', 'Couplet', 'Refrain']);
+  assert.ok(h.chords.every((c, i) => h.parts[c.part].from <= i && i < h.parts[c.part].to));
+  assert.ok(h.chords.some((c) => chordName(c, h.key) === 'E7')); // la dominante secondaire
+  // la boucle d'une partie ne joue que ses mesures
+  const steps = loopSteps(h, 0).reduce((t, x) => t + x.dur, 0);
+  assert.ok(Math.abs(steps - (4 * 3 * 60) / 56) < 0.01);
+  // Canon : A/C♯ demande Do♯ à la basse
+  const cn = makeChallenge(songById('canon'));
+  const ac = cn.chords.find((c) => c.root === 9 && c.bass === 1);
+  assert.ok(ac && ac.part === 1);
+  assert.ok(same([49, 57, 64], ac)); // Do♯ en bas
+  assert.ok(!same([45, 49, 52], ac)); // La en bas : pas le renversement demandé
+  // transposé, chaque accord garde sa partie
+  const t = transposeChallenge(cn, 2);
+  assert.deepEqual(t.chords.map((c) => c.part), cn.chords.map((c) => c.part));
 });

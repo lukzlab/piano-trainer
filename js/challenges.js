@@ -11,10 +11,12 @@ export const LEVELS = [
 ];
 
 // Boucles connues, une mesure par accord. `video: false` : pas de version de référence à chercher.
+// `parts` : le morceau découpé (intro, couplet, refrain…) quand une seule boucle ne suffit pas.
+// Une basse écrite après « / » (A/C♯) compte : c'est elle qui fait monter ou descendre la ligne.
 // La tonalité est celle de la version la plus connue ; sur la vidéo, la première bonne réponse
 // règle la tonalité de la version choisie (une reprise peut être transposée).
 export const SONGS = [
-  { id: 'let-it-be', title: 'Let It Be', artist: 'The Beatles', level: 1, key: [0, 'major'], bars: 'C G Am F C G F C', bpm: 72, beats: 2, style: 'ballad' },
+  { id: 'let-it-be', title: 'Let It Be', artist: 'The Beatles', level: 1, key: [0, 'major'], bars: 'C G Am F C G F C', parts: [['Intro et couplet', 'C G Am F C G F C'], ['Refrain', 'Am G F C C G F C']], bpm: 72, beats: 2, style: 'ballad' },
   { id: 'stand-by-me', title: 'Stand By Me', artist: 'Ben E. King', level: 1, key: [9, 'major'], bars: 'A A F#m F#m D E A A', bpm: 118, beats: 4, style: 'pulse' },
   { id: 'with-or-without-you', title: 'With or Without You', artist: 'U2', level: 1, key: [2, 'major'], bars: 'D A Bm G', bpm: 110, beats: 4, style: 'arp' },
   { id: 'no-woman-no-cry', title: 'No Woman, No Cry (live 1975)', artist: 'Bob Marley', level: 1, key: [1, 'major'], bars: 'Db Ab Bbm Gb', bpm: 78, beats: 2, style: 'ballad' },
@@ -23,10 +25,10 @@ export const SONGS = [
   { id: 'riptide', title: 'Riptide', artist: 'Vance Joy', level: 1, key: [1, 'major'], bars: 'Bbm Ab Db Db', bpm: 101, beats: 4, style: 'pulse' },
   { id: 'zombie', title: 'Zombie', artist: 'The Cranberries', level: 1, key: [7, 'major'], bars: 'Em C G D', bpm: 84, beats: 4, style: 'pulse' },
   { id: 'despacito', title: 'Despacito', artist: 'Luis Fonsi', level: 1, key: [2, 'major'], bars: 'Bm G D A', bpm: 89, beats: 4, style: 'pulse' },
-  { id: 'canon', title: 'Canon en ré', artist: 'Pachelbel', level: 2, key: [2, 'major'], bars: 'D A Bm F#m G D G A', bpm: 64, beats: 2, style: 'arp' },
+  { id: 'canon', title: 'Canon en ré', artist: 'Pachelbel', level: 2, key: [2, 'major'], bars: 'D A Bm F#m G D G A', parts: [['Les accords', 'D A Bm F#m G D G A'], ['Au piano : la basse qui descend', 'D A/C# Bm F#m/A G D/F# G A']], bpm: 64, beats: 2, style: 'arp' },
   { id: 'someone-like-you', title: 'Someone Like You', artist: 'Adele', level: 2, key: [9, 'major'], bars: 'A E/G# F#m D', bpm: 67, beats: 4, style: 'arp' },
   { id: 'dont-stop', title: 'Don’t Stop Believin’', artist: 'Journey', level: 2, key: [4, 'major'], bars: 'E B C#m A', bpm: 119, beats: 4, style: 'pulse' },
-  { id: 'hallelujah', title: 'Hallelujah', artist: 'Leonard Cohen', level: 2, key: [0, 'major'], bars: 'C Am C Am F G C G', bpm: 56, beats: 3, style: 'arp' },
+  { id: 'hallelujah', title: 'Hallelujah', artist: 'Leonard Cohen', level: 2, key: [0, 'major'], bars: 'C Am C Am F G C G', parts: [['Intro', 'C Am C Am'], ['Couplet', 'C Am C Am F G C G C F G Am F G E7 Am'], ['Refrain', 'F Am F C G C']], bpm: 56, beats: 3, style: 'arp' },
   { id: 'hit-the-road', title: 'Hit the Road Jack', artist: 'Ray Charles', level: 2, key: [9, 'minor'], bars: 'Am G F E', bpm: 172, beats: 2, style: 'pulse' },
   { id: 'bruno', title: 'We Don’t Talk About Bruno (intro)', artist: 'Encanto', level: 2, key: [0, 'minor'], bars: 'Ab Ab G7 G7 Cm Cm Cm Cm', bpm: 103, beats: 4, style: 'ballad' },
   { id: 'creep', title: 'Creep', artist: 'Radiohead', level: 3, key: [7, 'major'], bars: 'G B C Cm', bpm: 92, beats: 4, style: 'arp' },
@@ -38,24 +40,35 @@ export const songById = (id) => SONGS.find((s) => s.id === id);
 
 const shift = (ch, k) => ({ root: pc(ch.root + k), quality: ch.quality, bass: pc((ch.bass ?? ch.root) + k) });
 
-/** Le défi prêt à jouer : accords à trouver (sans les répétitions), mesures à jouer, tonalité. */
+const sameChord = (a, b) => a.root === b.root && a.quality === b.quality && (a.bass ?? a.root) === (b.bass ?? b.root);
+
+/**
+ * Le défi prêt à jouer : accords à trouver (sans les répétitions), mesures à jouer, tonalité.
+ * parts : [{ name, from, to, barFrom, barTo }] (to et barTo exclus) ; chaque accord sait à quelle partie il appartient.
+ */
 export function makeChallenge(song) {
-  const bars = song.bars.split(' ').map(parseChord);
-  const chords = [];
-  bars.forEach((c, i) => {
-    const prev = chords[chords.length - 1];
-    if (!prev || prev.root !== c.root || prev.quality !== c.quality) chords.push({ ...c, bar: i });
+  const src = song.parts || [[null, song.bars]];
+  const bars = [], chords = [], parts = [];
+  src.forEach(([name, line], p) => {
+    const pb = line.split(' ').map(parseChord);
+    const from = chords.length, barFrom = bars.length;
+    pb.forEach((c, i) => {
+      const prev = chords.length > from ? chords[chords.length - 1] : null;
+      if (!prev || !sameChord(prev, c)) chords.push({ ...c, bar: barFrom + i, part: p });
+    });
+    // la boucle revient sur son premier accord : pas besoin de le compter deux fois
+    if (chords.length - from > 1 && sameChord(chords[chords.length - 1], chords[from])) chords.pop();
+    bars.push(...pb);
+    parts.push({ name, from, to: chords.length, barFrom, barTo: bars.length });
   });
-  // la boucle revient sur son premier accord : pas besoin de le compter deux fois
-  if (chords.length > 1 && chords[chords.length - 1].root === chords[0].root && chords[chords.length - 1].quality === chords[0].quality) chords.pop();
-  return { song, key: { tonic: song.key[0], mode: song.key[1] }, bars, chords, midis: voiceAll(bars) };
+  return { song, key: { tonic: song.key[0], mode: song.key[1] }, bars, chords, parts, midis: voiceAll(bars) };
 }
 
 /** La version transposée de k demi-tons (une reprise dans une autre tonalité). */
 export function transposeChallenge(ch, k) {
   if (!k) return ch;
   const bars = ch.bars.map((c) => shift(c, k));
-  return { ...ch, key: { ...ch.key, tonic: pc(ch.key.tonic + k) }, bars, chords: ch.chords.map((c) => ({ ...shift(c, k), bar: c.bar })), midis: voiceAll(bars) };
+  return { ...ch, key: { ...ch.key, tonic: pc(ch.key.tonic + k) }, bars, chords: ch.chords.map((c) => ({ ...shift(c, k), bar: c.bar, part: c.part })), midis: voiceAll(bars) };
 }
 
 const THIRD = Object.fromEntries(QUALITIES.map((q) => [q.id, q.third]));
@@ -67,6 +80,8 @@ const DIM = ['dim', 'dim7', 'm7b5'];
  * (Am7 pour Am) : ce qui compte ici, c'est la fondamentale et la couleur, majeure ou mineure.
  */
 export function same(held, target) {
+  // un renversement écrit (A/C♯) : la note grave doit être la bonne
+  if ((target.bass ?? target.root) !== target.root && (!held.length || pc(Math.min(...held)) !== target.bass)) return false;
   if (matches(held, target)) return true;
   if (IVS[target.quality].length > 3) return false;
   const id = identifyChord(held);
@@ -144,11 +159,12 @@ export function keyAnswer(held, key) {
  * 'pulse' (l'accord sur chaque temps), 'ballad' (basse et accord sur le 1, accord sur le 3),
  * 'arp' (arpège en croches). Ce n'est pas l'enregistrement, mais le rythme et la carrure sont là.
  */
-export function loopSteps(ch) {
+export function loopSteps(ch, part = null) {
   const { bpm = 90, beats = 4, style = 'ballad' } = ch.song;
   const beat = 60 / bpm;
   const steps = [];
-  ch.midis.forEach((m) => {
+  const p = part === null ? null : ch.parts[part];
+  (p ? ch.midis.slice(p.barFrom, p.barTo) : ch.midis).forEach((m) => {
     const bass = m[0], up = m.slice(1);
     if (style === 'arp') {
       const cyc = [bass, ...up, ...up.slice(0, -1).reverse()];
@@ -203,6 +219,7 @@ export const ANALYSES = {
   ],
   canon: [
     'I – V – vi – iii – IV – I – IV – V : les accords descendent d’une quarte, puis remontent d’une seconde, et ainsi de suite : un escalier qui descend doucement.',
+    'Au piano, on renverse un accord sur deux (A/C♯, F♯m/A, D/F♯) : la basse descend alors note à note, Ré – Do♯ – Si – La – Sol – Fa♯. Les accords sont les mêmes, c’est la ligne de basse qui crée ce mouvement.',
     'Le iii est rare en pop : c’est lui qui donne cette couleur « ancienne ». Des centaines de chansons reprennent cette grille.',
   ],
   'someone-like-you': [
@@ -215,6 +232,8 @@ export const ANALYSES = {
   hallelujah: [
     'I – vi en balancier, puis IV – V. Les paroles décrivent l’harmonie : « the fourth, the fifth » (le IV, le V), « the minor fall, the major lift » (la chute vers un accord mineur, le retour au majeur).',
     'À trois temps (6/8) : compte « 1-2-3, 4-5-6 », l’accord change sur le 1.',
+    'Fin du couplet : I – IV – V – vi (« the fourth, the fifth, the minor fall ») qui monte marche par marche, puis IV – V – V7/vi – vi. Ce V7/vi (E7 en Do) n’est pas dans la gamme : son Sol♯ monte d’un demi-ton vers La. C’est le V du vi, une « dominante secondaire » : elle donne cette montée, cet élan juste avant « Hallelujah ».',
+    'Le refrain : IV – vi – IV – I – V – I. Il repart du IV, la sous-dominante, et revient à la maison par le V.',
   ],
   'hit-the-road': [
     'i – ♭VII – ♭VI – V : la « cadence andalouse ». La basse descend note à note sur quatre marches jusqu’au V.',
