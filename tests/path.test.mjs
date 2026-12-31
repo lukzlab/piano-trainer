@@ -199,3 +199,9 @@ test('le tour du cercle : le chemin de mon morceau', async () => {
   assert.notEqual(again.start, r.start);
   assert.equal(again.chords.length, 4);
 });
+
+test('sans sauter : tout d’une main, la note grave compte aussi', () => {
+  assert.ok(smooth([59, 62, 65], [60, 65, 68])); // Fm (Do Fa La♭) → B° (Si Ré Fa), une main
+  assert.ok(smooth([41, 59, 62, 65], [41, 60, 65, 68])); // même chose avec une basse Fa à la main gauche
+  assert.ok(!smooth([71, 74, 77], [60, 65, 68])); // B° une octave plus haut : saut
+});
