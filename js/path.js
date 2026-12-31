@@ -1,7 +1,7 @@
 // Le parcours : des étapes courtes, de l'accord de base aux défis de la séance.
 // Chaque étape = une mini-leçon + des exercices au clavier sur une seule idée.
 // Logique seule (tirage, vérification), sans navigateur : testée avec `node --test tests/`.
-import { pc, chordName, toneNames, spell, keyName, QUALITIES, guessKeys } from './theory.js';
+import { pc, chordName, toneNames, spell, keyName, QUALITIES, guessKeys, chordPcs } from './theory.js';
 import { voice, voiceAll, matches } from './jazz.js';
 
 // Tonalités dans l'ordre du cercle : les plus simples d'abord, le cercle s'agrandit avec la pratique.
@@ -459,7 +459,19 @@ export function makeRound(step, ctx, rng = Math.random, last = null, fr = false)
  * Un chemin sur la boussole : le tour des majeures, le tour des mineures (6 cases à la suite,
  * dans un sens ou dans l'autre), ou un chemin au hasard de case voisine en case voisine.
  */
-export function circleRound(rng = Math.random, sessions = 0, force = null, avoid = null, songs = []) {
+export function circleRound(rng = Math.random, sessions = 0, force = null, avoid = null, songs = [], forceDir) {
+  // À partir de la 3e séance, un chemin sur trois impose un sens : chaque accord plus haut (ou plus bas).
+  const dir = forceDir !== undefined ? forceDir : sessions >= 2 && rng() < 0.35 ? (rng() < 0.5 ? 'up' : 'down') : null;
+  return withDir(plainCircle(rng, sessions, force, avoid, songs), dir);
+}
+
+/** Le même chemin, avec un sens imposé (ou sans : dir null). */
+export function withDir(r, dir) {
+  const base = { ...r, dir: null, sig: String(r.sig).replace(/(up|down)$/, ''), midis: voiceAll(r.chords) };
+  return dir ? { ...base, dir, sig: base.sig + dir, midis: dirVoicing(r.chords, dir) } : base;
+}
+
+function plainCircle(rng, sessions, force, avoid, songs) {
   const kinds = sessions >= 1 ? ['maj', 'min', 'walk', 'walk'] : ['maj', 'min'];
   if (songs.length) kinds.push('song', 'song'); // tes morceaux reviennent souvent
   const kind = force || pick(kinds, rng);
@@ -526,8 +538,64 @@ function songRound(rng, songs, avoid = null) {
   return { sig: 'song' + p.id + start, key: p.key, title: p.title, circle: true, circleKind: 'song', song: p.id, start, chords, midis: voiceAll(chords) };
 }
 
-/** La main droite a-t-elle bougé sans sauter ? (chaque note à 2 demi-tons au plus d'une note d'avant) */
-export function smooth(held, prevHeld) {
+/** La main droite (sans une vraie basse de main gauche, sans les octaves doublées). */
+export function rightHand(xs) {
+  const v = [...xs].sort((a, b) => a - b);
+  const r = v.length >= 3 && v[1] - v[0] >= 7 ? v.slice(1) : v;
+  return r.filter((n, i) => !r.slice(0, i).some((m) => pc(m) === pc(n)));
+}
+const mean = (xs) => xs.reduce((s, n) => s + n, 0) / xs.length;
+
+/** La main droite est-elle allée dans le bon sens ? (sa hauteur moyenne monte, ou descend) */
+export function goes(held, prevHeld, dir) {
+  if (!dir || !prevHeld || prevHeld.length < 2) return true;
+  const a = mean(rightHand(prevHeld)), b = mean(rightHand(held));
+  return dir === 'up' ? b > a : b < a;
+}
+
+/**
+ * Des positions qui montent (ou descendent) à chaque accord, en bougeant chaque doigt d'une tierce
+ * au plus : la position que l'indice allume.
+ */
+export function dirVoicing(chords, dir) {
+  const out = [];
+  let prev = null;
+  for (const ch of chords) {
+    let tones = [...new Set(chordPcs(ch))];
+    if (tones.length > 4) tones = tones.filter((p) => p !== pc(ch.root + 7)).slice(0, 4);
+    const cands = [];
+    for (let lo = 45; lo <= 84; lo++) {
+      if (!tones.includes(pc(lo))) continue;
+      const notes = [lo];
+      while (notes.length < tones.length) {
+        let n = notes[notes.length - 1] + 1;
+        while (!tones.includes(pc(n)) || notes.some((m) => pc(m) === pc(n))) n++;
+        notes.push(n);
+      }
+      cands.push(notes);
+    }
+    let best;
+    if (!prev) {
+      const aim = dir === 'up' ? 55 : 72; // on part bas pour monter, haut pour descendre
+      best = cands.reduce((a, b) => (Math.abs(mean(b) - aim) < Math.abs(mean(a) - aim) ? b : a));
+    } else {
+      const way = (c) => (dir === 'up' ? mean(c) > mean(prev) : mean(c) < mean(prev));
+      const cost = (c) => c.reduce((s, n) => s + Math.min(...prev.map((m) => Math.abs(m - n))), 0);
+      const ok = cands.filter((c) => way(c) && smooth(c, prev, 4));
+      const pool = ok.length ? ok : cands.filter(way);
+      best = (pool.length ? pool : cands).reduce((a, b) => (cost(b) < cost(a) ? b : a));
+    }
+    out.push(best);
+    prev = best;
+  }
+  return out;
+}
+
+/**
+ * La main droite a-t-elle bougé sans sauter ? Chaque note à `max` demi-tons au plus d'une note
+ * d'avant : 2 d'ordinaire, 4 (une tierce) quand le chemin impose de monter ou de descendre.
+ */
+export function smooth(held, prevHeld, max = 2) {
   if (!prevHeld || prevHeld.length < 2) return true;
   // La main droite : la note la plus grave est mise de côté seulement si c'est une vraie basse
   // (main gauche, à une quinte ou plus du reste) ; s'il joue tout d'une main, toutes ses notes comptent.
@@ -538,7 +606,7 @@ export function smooth(held, prevHeld) {
     return r.filter((n, i) => !r.slice(0, i).some((m) => pc(m) === pc(n)));
   };
   const prev = up(prevHeld);
-  return up(held).every((n) => prev.some((m) => Math.abs(m - n) <= 2));
+  return up(held).every((n) => prev.some((m) => Math.abs(m - n) <= max));
 }
 
 /** Vérifie une note de gamme : 'next' (bonne note), 'same' (rejouée), 'wrong'. */

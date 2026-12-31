@@ -1721,7 +1721,13 @@ function chainSettled(target) {
   if (!d || d.done || state.view !== 'drill' || d.data.chords[d.step] !== target) return;
   const held = midi.heldNotes();
   if (!J.matches(held, target)) return;
-  if (d.step > 0 && !P.smooth(held, d.chainPrev)) {
+  if (d.step > 0 && d.data.dir && P.smooth(held, d.chainPrev, 4) && !P.goes(held, d.chainPrev, d.data.dir)) {
+    d.tries++;
+    d.msg = `C’est bien ${nmIn(target, d.data.key)}, mais tu es ${d.data.dir === 'up' ? 'redescendu' : 'remonté'}. Ce chemin ${d.data.dir === 'up' ? 'monte' : 'descend'} : cherche le renversement juste ${d.data.dir === 'up' ? 'au-dessus' : 'en dessous'}. L’indice montre une position.`;
+    renderDrill();
+    return;
+  }
+  if (d.step > 0 && !P.smooth(held, d.chainPrev, d.data.dir ? 4 : 2)) {
     d.tries++;
     d.msg = `C’est bien ${nmIn(target, d.data.key)}, mais ta main droite a sauté. Garde les notes communes avec l’accord d’avant, et déplace les autres d’un petit pas. L’indice montre une position.`;
     renderDrill();
@@ -1773,12 +1779,13 @@ function drillAnswer(choice) {
 }
 
 /** Le tour du cercle : refaire le même genre de chemin depuis une autre case, sans compter un exercice de plus. */
-function circleAgain() {
+function circleAgain(flip = false) {
   const d = state.drill;
   if (!d || !d.data || !d.data.circle) return;
   if (d.done) { d.ok--; if (d.lastClean) d.first--; }
   clearTimeout(d.autoT);
-  d.data = P.circleRound(Math.random, d.ctx.sessions, d.data.circleKind, d.data.circleKind === 'song' ? { song: d.data.song, start: d.data.start } : d.data.start, d.ctx.songPaths || []);
+  d.data = flip ? P.withDir(d.data, d.data.dir === 'up' ? 'down' : 'up')
+    : P.circleRound(Math.random, d.ctx.sessions, d.data.circleKind, d.data.circleKind === 'song' ? { song: d.data.song, start: d.data.start } : d.data.start, d.ctx.songPaths || [], d.data.dir || null);
   d.last = d.data;
   Object.assign(d, { done: false, tries: 0, hint: 0, step: 0, msg: '', wrong: [] });
   d.chainPrev = null;
@@ -2040,7 +2047,7 @@ function renderDrill() {
     if (def.kind === 'chain' && d.data.circle) {
       body = `<div class="d-key">${d.data.circleKind === 'song' ? 'Le chemin de ton morceau, en ' + kn : 'Suis le chemin tracé sur la boussole'}</div><div class="d-big">${esc(d.data.title)}</div>
         <div class="d-chips">${d.data.chords.map((c, i) => `<span class="d-chip ${i < d.step || d.done ? 'ok' : i === d.step ? 'cur' : ''}"><b>${nm(c)}</b><i>${d.data.circleKind === 'song' ? esc(T.analyze(c, k).roman) : i === 0 ? 'départ' : i < d.step || d.done ? '✓' : ''}</i></span>`).join('')}</div>
-        <div class="d-sub">À chaque pas, garde la note commune et glisse les autres d’un petit pas : la main ne doit pas sauter.</div>`;
+        <div class="d-sub">${d.data.dir ? `<b class="d-dir">${d.data.dir === 'up' ? '↗ En montant' : '↘ En descendant'}</b> : chaque accord joué un peu plus ${d.data.dir === 'up' ? 'haut' : 'bas'} que le précédent, chaque doigt bougeant d’une tierce au plus.` : 'À chaque pas, garde la note commune et glisse les autres d’un petit pas : la main ne doit pas sauter.'}</div>`;
     } else if (def.kind === 'chain') {
       body = `<div class="d-key">En ${kn}, joue dans l’ordre</div><div class="d-big">${esc(d.data.title)}</div>
         <div class="d-chips">${d.data.chords.map((c, i) => `<span class="d-chip ${i < d.step || d.done ? 'ok' : i === d.step ? 'cur' : ''}"><b>${nm(c)}</b><i>${esc(T.analyze(c, k).roman)}</i></span>`).join('')}</div>`;
@@ -2064,7 +2071,7 @@ function renderDrill() {
   const hearable = d.inv || !step || ['ear', 'chain', 'scale'].includes(def.kind) && !(def.id === 'relatives' && !d.done);
   const hearLabel = d.inv || def.kind === 'ear' || !step ? '▶ Réécouter' : '▶ Écouter';
   const actions = d.done
-    ? `${d.data.circle ? `<button class="btn" data-da="again">↻ ${d.data.circleKind === 'song' ? 'Même morceau, autre accord de départ' : 'Même tour, autre départ'}</button>` : ''}<button class="btn primary" data-da="next">${last ? (d.i + 1 >= d.plan.length ? 'Voir le bilan' : 'Exercice suivant') : 'Suivant'} →</button>
+    ? `${d.data.circle && d.data.dir ? `<button class="btn" data-da="flip">${d.data.dir === 'up' ? '↘ Même chemin, en descendant' : '↗ Même chemin, en montant'}</button>` : ''}${d.data.circle ? `<button class="btn" data-da="again">↻ ${d.data.circleKind === 'song' ? 'Même morceau, autre accord de départ' : 'Même tour, autre départ'}</button>` : ''}<button class="btn primary" data-da="next">${last ? (d.i + 1 >= d.plan.length ? 'Voir le bilan' : 'Exercice suivant') : 'Suivant'} →</button>
        <button class="btn" data-da="hear">▶ Réécouter</button>`
     : `${hearable && def.id !== 'tension' ? `<button class="btn" data-da="hear">${def.id === 'tour' ? '▶ Écouter la suite' : hearLabel}</button>` : ''}
        ${def.id === 'tension' ? '<button class="btn" data-da="hear">▶ Réécouter</button>' : ''}
@@ -2076,7 +2083,7 @@ function renderDrill() {
     <div class="d-actions">${actions}</div>
     <div class="d-foot">${d.done ? (d.def.kind === 'scale' && !d.inv ? 'Rejoue-la autant de fois que tu veux. Pour passer : pédale ou Suivant.' : d.auto ? 'Du premier coup : on passe à la suite…' : 'Pour continuer : touche Suivant, la pédale, ou joue directement la suite.') : hearable ? 'Pédale : réécouter' : ''}</div>`;
   $('#d-card').querySelectorAll('[data-da]').forEach((b) => {
-    b.onclick = () => ({ next: nextRound, again: circleAgain, hear: drillSound, hint: drillHint, skip: drillSkip, lesson: openLesson, task: () => { d.showTask = !d.showTask; renderDrill(); } })[b.dataset.da]();
+    b.onclick = () => ({ next: nextRound, again: () => circleAgain(), flip: () => circleAgain(true), hear: drillSound, hint: drillHint, skip: drillSkip, lesson: openLesson, task: () => { d.showTask = !d.showTask; renderDrill(); } })[b.dataset.da]();
   });
   $('#d-card').querySelectorAll('[data-choice]').forEach((b) => { b.onclick = () => drillAnswer(b.dataset.choice); });
   renderKeys();

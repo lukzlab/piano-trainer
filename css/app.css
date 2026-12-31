@@ -684,3 +684,5 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 /* Dans la liste : la case à jouer pleine, bien visible */
 .d-chip.cur { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .d-chip.cur b, .d-chip.cur i { color: var(--accent-ink); }
+
+.d-dir { color: var(--accent); font-size: 16px; }

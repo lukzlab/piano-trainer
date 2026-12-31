@@ -167,7 +167,7 @@ test('le tour du cercle : des cases voisines, des positions qui ne sautent pas',
   const { pc } = await import('../js/theory.js');
   let seed = 7; const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let i = 0; i < 40; i++) {
-    const r = circleRound(rng, 3);
+    const r = circleRound(rng, 3, null, null, [], null); // sans sens imposé : la règle des 2 demi-tons
     assert.equal(r.chords.length, 6);
     for (let k = 1; k < 6; k++) {
       const a = r.chords[k - 1], b = r.chords[k];
@@ -204,4 +204,22 @@ test('sans sauter : tout d’une main, la note grave compte aussi', () => {
   assert.ok(smooth([59, 62, 65], [60, 65, 68])); // Fm (Do Fa La♭) → B° (Si Ré Fa), une main
   assert.ok(smooth([41, 59, 62, 65], [41, 60, 65, 68])); // même chose avec une basse Fa à la main gauche
   assert.ok(!smooth([71, 74, 77], [60, 65, 68])); // B° une octave plus haut : saut
+});
+
+test('le tour du cercle en montant (ou en descendant) : des positions possibles à chaque pas', async () => {
+  const { circleRound, withDir, goes } = await import('../js/path.js');
+  let seed = 11; const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 30; i++) {
+    for (const dir of ['up', 'down']) {
+      const r = withDir(circleRound(rng, 3), dir);
+      assert.equal(r.dir, dir);
+      for (let k = 1; k < r.chords.length; k++) {
+        assert.ok(goes(r.midis[k], r.midis[k - 1], dir), dir + ' ' + JSON.stringify([r.midis[k - 1], r.midis[k]]));
+        assert.ok(smooth(r.midis[k], r.midis[k - 1], 4), JSON.stringify([r.midis[k - 1], r.midis[k]]));
+      }
+    }
+  }
+  // Do → Sol en montant : Do Mi Sol → Ré Sol Si passe, Si Ré Sol (plus bas) non
+  assert.ok(goes([62, 67, 71], [60, 64, 67], 'up'));
+  assert.ok(!goes([59, 62, 67], [60, 64, 67], 'up'));
 });
