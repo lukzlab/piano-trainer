@@ -673,3 +673,14 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 
 .midi-diag { flex-basis: 100%; font-size: 13px; line-height: 1.5; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.05); color: var(--text2); }
 .midi-diag sup { color: #e0a43a; }
+
+/* Boussole : la tonique et l'accord joué s'allument aussi dans l'anneau intérieur de la zone (mineur) */
+.seg.seg.seg.tonic { fill: var(--accent); }
+.seg.seg.seg.seg.live { fill: #f2d593; }
+/* L'accord demandé : contour épais qui respire */
+.seg.target { stroke: #fff; stroke-width: 3; paint-order: stroke; animation: target-pulse 1.4s ease-in-out infinite; }
+@keyframes target-pulse { 50% { stroke-opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .seg.target { animation: none; } }
+/* Dans la liste : la case à jouer pleine, bien visible */
+.d-chip.cur { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.d-chip.cur b, .d-chip.cur i { color: var(--accent-ink); }

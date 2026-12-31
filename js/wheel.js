@@ -28,11 +28,12 @@ const center = ({ ring, pos }) => polar(ring === 'out' ? (R1 + R2) / 2 : (R2 + R
  * @param mastery  {"0M": 0..4, "9m": …} : colore chaque tonalité selon sa maîtrise (écran Progrès)
  * @param center   {name, sub} : texte du centre à la place de la tonalité
  */
-export function renderWheel({ key, live, path = [], fr = false, mastery = null, center: mid = null, homes = null }) {
+export function renderWheel({ key, live, path = [], fr = false, mastery = null, center: mid = null, homes = null, target = null }) {
   const rel = key ? (key.mode === 'minor' ? pc(key.tonic + 3) : key.tonic) : null;
   const p0 = rel === null ? null : fifthsPos(rel);
   const inZone = (pos) => p0 !== null && [-1, 0, 1].some((d) => pc(p0 + d) === pos);
   const liveSlot = live ? slot(live) : null;
+  const targetSlot = target ? slot(target) : null; // l'accord demandé
   let s = `<svg viewBox="-13 -13 326 326" class="wheel" role="img" aria-label="Cercle des quintes">`;
   let labels = ''; // dessinés après le trajet, pour rester lisibles
 
@@ -40,12 +41,13 @@ export function renderWheel({ key, live, path = [], fr = false, mastery = null, 
     for (const ring of ['out', 'in']) {
       const ch = ring === 'out' ? { root: pc(7 * i), quality: 'maj' } : { root: pc(7 * i + 9), quality: 'm' };
       const isLive = liveSlot && liveSlot.ring === ring && liveSlot.pos === i;
+      const isTarget = targetSlot && targetSlot.ring === ring && targetSlot.pos === i;
       const zone = inZone(i);
       const a = key && zone ? analyze(ch, key) : null;
       const isTonic = key && ch.root === key.tonic && (key.mode === 'minor') === (ring === 'in');
       const ms = mastery ? ' ms' + (mastery[ch.root + (ring === 'in' ? 'm' : 'M')] || 0) : '';
       const home = homes ? (homes.includes(pc(7 * i)) ? ' home' : ' away') : '';
-      const cls = ['seg', ring, zone ? 'zone' : '', isTonic ? 'tonic' : '', isLive ? 'live' : ''].join(' ') + ms + home;
+      const cls = ['seg', ring, zone ? 'zone' : '', isTonic ? 'tonic' : '', isLive ? 'live' : '', isTarget ? 'target' : ''].join(' ') + ms + home;
       const [ri, ro] = ring === 'out' ? [R2, R1] : [R3, R2];
       s += `<path class="${cls}" d="${arc(ri + 1, ro - 1, i * 30 - 15 + 0.6, i * 30 + 15 - 0.6)}" data-root="${ch.root}" data-quality="${ch.quality}"/>`;
       const [x, y] = center({ ring, pos: i });

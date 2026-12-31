@@ -509,7 +509,9 @@ export function songPaths(songs) {
         chords.push(ch);
       }
       if (new Set(chords.map((c) => c.root + c.quality)).size < 3) continue;
-      out.push({ id: song.id + ':' + sec.name, title: song.title + ' · ' + sec.name, key, chords: chords.slice(0, 8) });
+      // titre court : « ENCANTO ✨ We Don't Talk About Bruno | piano version… » → avant le « | »
+      const short = String(song.title).split(/\s[|(\[–-]\s?/)[0].trim() || song.title;
+      out.push({ id: song.id + ':' + sec.name, title: short + ' · ' + sec.name, key, chords: chords.slice(0, 8) });
     }
   }
   return out;

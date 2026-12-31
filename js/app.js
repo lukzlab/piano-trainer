@@ -1628,6 +1628,10 @@ function drillNotes(kind) {
         d.chainT = setTimeout(() => chainSettled(target), 160);
         return;
       }
+      if (armed && d.step > 0) {
+        const j = J.matches(held, d.data.chords[d.step - 1]) ? d.step - 1 : J.matches(held, d.data.chords[0]) ? 0 : -1;
+        if (j >= 0) { clearTimeout(d.chainT); d.chainT = setTimeout(() => chainRewind(j), 160); return; }
+      }
     } else if (def.kind === 'degseq') {
       const target = d.data.chords[d.step];
       if (armed && J.matches(held, target)) {
@@ -1729,6 +1733,22 @@ function chainSettled(target) {
   d.msg = '';
   if (d.step >= d.data.chords.length) { drillSuccess(); return; }
   if (d.hint) showKeys(d.data.midis[d.step], d.data.chords[d.step], d.data.key);
+  renderDrill();
+}
+
+/** Il rejoue un accord déjà passé (le premier, ou celui d'avant) : on reprend la boucle de là, main posée. */
+function chainRewind(j) {
+  const d = state.drill;
+  if (!d || d.done || state.view !== 'drill') return;
+  const held = midi.heldNotes();
+  if (!J.matches(held, d.data.chords[j])) return;
+  const k = d.data.key;
+  const moved = d.step !== j + 1;
+  d.chainPrev = [...held];
+  d.step = j + 1;
+  state.armedAt = state.plays;
+  d.msg = moved ? (j === 0 ? 'On reprend depuis le départ, ' : 'On reprend de ') + nmIn(d.data.chords[j], k) + ' : enchaîne avec ' + nmIn(d.data.chords[d.step], k) + '.' : '';
+  if (d.hint) showKeys(d.data.midis[d.step], d.data.chords[d.step], k);
   renderDrill();
 }
 
@@ -2104,10 +2124,11 @@ function drillWheel() {
   if (d.data.circle) {
     const cur = d.data.chords[Math.min(d.step, d.data.chords.length - 1)];
     const center = d.done ? { name: '✓', sub: 'arrivé' } : { name: T.chordName(cur, k, fr()), sub: d.step ? 'à jouer' : 'départ' };
-    el.innerHTML = renderWheel({ key: d.data.circleKind === 'song' ? k : null, live: state.live, path, fr: fr(), center });
+    el.innerHTML = renderWheel({ key: d.data.circleKind === 'song' ? k : null, live: state.live, path, fr: fr(), center, target: d.done ? null : cur });
     return;
   }
-  el.innerHTML = renderWheel({ key: hideKey ? null : !d.done && d.data.wheelKey ? d.data.wheelKey : k, live: ear ? null : la && la.rootless ? la.rootless : state.live, path, fr: fr() });
+  const target = !d.inv && !d.done && (d.def.id === 'tour' || d.def.kind === 'chain') ? d.data.chords[d.step] : null;
+  el.innerHTML = renderWheel({ key: hideKey ? null : !d.done && d.data.wheelKey ? d.data.wheelKey : k, live: ear ? null : la && la.rootless ? la.rootless : state.live, path, fr: fr(), target });
 }
 
 function finishDrills() {
