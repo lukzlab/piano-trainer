@@ -204,6 +204,7 @@ midi.on('notes', (notes, kind) => {
   if (kind === 'on') state.whereNotes = notes.slice(); // ce qu'il a posé : reste affiché quand il lâche
   if (state.view === 'song') { renderKeys(); if (store.settings().where) renderWheelBox(); }
   if (state.view === 'drill') drillNotes(kind);
+  renderNow(notes);
 });
 midi.on('pedal', (cc) => {
   if (!pedalOpt()[1].includes(cc)) return;
@@ -211,6 +212,43 @@ midi.on('pedal', (cc) => {
   if (state.view === 'drill') drillPedal();
 });
 midi.on('status', () => { const el = $('.midi-dot'); if (el) renderMidiDot(el); });
+
+// ───────────────────────────────────────────── bandeau « ce que tu joues », au-dessus du piano
+let nowTimer = null;
+function nowKey() {
+  if (state.view === 'song' && state.song) return songKey(state.song);
+  const d = state.drill;
+  if (state.view === 'drill' && d) return (d.data && d.data.key) || null;
+  return null;
+}
+function renderNow(notes) {
+  let el = document.getElementById('now');
+  const keys = $('#keys');
+  if (!keys || (state.view !== 'song' && state.view !== 'drill')) { if (el) el.classList.remove('show'); return; }
+  // Le bandeau vit dans le même cadre que le clavier, posé juste au-dessus de lui.
+  const box = keys.parentElement;
+  if (!el || el.parentElement !== box) {
+    if (el) el.remove();
+    el = document.createElement('div'); el.id = 'now'; el.setAttribute('aria-live', 'polite');
+    if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
+    box.appendChild(el);
+  }
+  clearTimeout(nowTimer);
+  if (!notes.length) { nowTimer = setTimeout(() => el.classList.remove('show'), 1500); return; }
+  const k = nowKey();
+  const ref = k || { tonic: 0, mode: 'major' };
+  const ch = notes.length >= 2 ? T.identifyChord(notes) : null;
+  const named = ch && k ? T.nameInKey(ch, k) : ch;
+  // Les notes s'écrivent comme dans l'accord reconnu (G♯m7 : Sol♯ Si Ré♯ Fa♯), sinon selon la tonalité.
+  const tn = named ? T.toneNames(named, k, fr()) : null;
+  const names = notes.map((n) => (tn && tn.get(T.pc(n))) || T.spell(T.pc(n), ref, fr()));
+  el.innerHTML = (named ? `<b>${esc(T.chordName(named, k, fr()))}</b>` : '')
+    + `<span>${names.map((x, i) => `<i class="${i === 0 && notes.length > 1 ? 'low' : ''}">${esc(x)}</i>`).join('')}</span>`;
+  const kr = keys.getBoundingClientRect(), br = box.getBoundingClientRect();
+  el.style.left = (kr.left - br.left + kr.width / 2) + 'px';
+  el.style.bottom = (br.bottom - kr.top + 10) + 'px';
+  el.classList.add('show');
+}
 
 function setLive(ch) {
   if (state.song) ch = T.nameInKey(ch, songKey(state.song));
@@ -635,7 +673,7 @@ function fitVideo() {
   fit.style.width = w + 'px';
   fit.style.height = (w * 9) / 16 + 'px';
 }
-window.addEventListener('resize', () => { fitVideo(); if (state.view === 'song') renderKeys(); if (state.view === 'drill') { renderKeys(); drillWheel(); } });
+window.addEventListener('resize', () => { fitVideo(); if (state.held.length) renderNow(state.held); if (state.view === 'song') renderKeys(); if (state.view === 'drill') { renderKeys(); drillWheel(); } });
 
 function transport(cmd) {
   const p = state.player;
@@ -2229,7 +2267,12 @@ function challengeNotes(kind) {
   if (d.done || !d.data) return;
   const held = state.held;
   if (!d.keyFound) trackKeyNotes(kind);
-  if (state.plays <= state.armedAt || kind === 'off') return;
+  // Une note relâchée (une note fantôme, un doigt qui traîne en jeu lié) : on rejuge ce qui reste tenu.
+  if (kind === 'off' && d.keyFound) {
+    clearTimeout(d.wrongT);
+    if (new Set(held.map(T.pc)).size < 3) return;
+  } else if (kind === 'off') return;
+  if (state.plays <= state.armedAt) return;
   if (!d.keyFound) { challengeKeyNotes(held); return; }
   const target = d.data.chords[d.step];
   const ok = C.same(held, target);
@@ -2268,7 +2311,7 @@ function challengeNotes(kind) {
         : `Tu joues ${nmIn(c, k)} <small>(notes reçues : ${heardIn(midi.heldNotes(), k)})</small> : ce n’est pas ${chordRef(d, d.step)}.`
         + (T.analyze(c, k).kind === 'diatonique' ? ` (C’est le ${esc(T.analyze(c, k).roman)} de ${esc(T.keyName(k, fr()))}.)` : '');
       renderDrill();
-    }, 450);
+    }, 650);
   }
 }
 

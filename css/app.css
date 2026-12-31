@@ -655,3 +655,14 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .deg-cell b { font-size: clamp(12px, 1.15vw, 15px); white-space: nowrap; }
 
 .bar-mine { font-size: 13px; padding: 3px 8px; border-radius: 999px; background: rgba(242,213,147,.15); color: #f2d593; margin-right: 6px; white-space: nowrap; }
+
+/* Bandeau « ce que tu joues », posé juste au-dessus du piano */
+#now { position: absolute; transform: translateX(-50%); z-index: 40; pointer-events: none; display: flex; align-items: center; gap: 14px;
+  padding: 8px 18px; border-radius: 14px; background: rgba(12,14,22,.92); border: 2px solid var(--accent); box-shadow: 0 6px 24px rgba(0,0,0,.5);
+  opacity: 0; transition: opacity .25s; max-width: 94vw; }
+#now.show { opacity: 1; }
+#now b { font-size: clamp(24px, 3.2vw, 34px); color: var(--accent); line-height: 1; white-space: nowrap; }
+#now span { display: flex; gap: 6px; flex-wrap: wrap; }
+#now i { font-style: normal; font-weight: 700; font-size: clamp(17px, 2.2vw, 22px); color: #fff; background: rgba(255,255,255,.1); border-radius: 8px; padding: 3px 9px; }
+#now i.low { background: #2e5fae; }
+@media (prefers-reduced-motion: reduce) { #now { transition: none; } }
