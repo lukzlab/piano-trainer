@@ -362,6 +362,8 @@ function showLibrary() {
         <button class="btn small" id="b-goal">Objectif : ${goal()} points/jour</button>
         <button class="btn small" id="b-sfx">Sons de réussite : ${store.settings().sfx === false ? 'non' : 'oui'}</button>
         <button class="btn small" id="b-sync">☁ Mes appareils</button>
+        <button class="btn small" id="b-mididiag">🎹 Diagnostic MIDI</button>
+        <div class="midi-diag" id="midi-diag" hidden></div>
         <button class="btn small" id="b-export">Sauvegarder</button>
         <label class="btn small">Restaurer<input type="file" accept="application/json" id="b-import" hidden></label>
       </div>
@@ -407,6 +409,18 @@ function showLibrary() {
     const G4 = [50, 100, 150, 250];
     store.settings().goal = G4[(G4.indexOf(goal()) + 1) % G4.length];
     store.save(); showLibrary(); $('#settings-pop').hidden = false;
+  };
+  $('#b-mididiag').onclick = () => {
+    const el = $('#midi-diag');
+    const st = midi.stats();
+    const src = (x) => { const [p, c] = String(x).split(':'); return 'entrée ' + p + ', canal ' + c; };
+    const nm = (n) => T.spell(T.pc(n), { tonic: 0, mode: 'major' }, fr()) + (Math.floor(n / 12) - 1);
+    const srcs = Object.entries(st.counts).sort((a, b) => b[1] - a[1]);
+    el.innerHTML = !srcs.length ? 'Aucune note reçue du clavier MIDI pour l’instant. Joue quelques accords, puis touche à nouveau ce bouton.'
+      : `<b>Ce que l’appli écoute :</b> ${esc(src(st.main))}.<br><b>Notes reçues :</b> ${srcs.map(([k, n]) => esc(src(k)) + ' : ' + n + (k === st.main ? ' (ton jeu)' : ' (ignoré)')).join(' · ')}<br>`
+        + `<b>Derniers messages :</b> ${st.recent.map(([k, n, w]) => esc(nm(n)) + (w === 'on' ? '↓' : '↑') + (k !== st.main ? '<sup>' + esc(String(k).split(':')[1]) + '</sup>' : '')).join(' ')}`
+        + (srcs.length > 1 ? '<br>Ton clavier envoie aussi des notes sur d’autres canaux : l’appli les ignore désormais.' : '<br>Tout arrive sur un seul canal.');
+    el.hidden = false;
   };
   $('#b-sfx').onclick = () => { store.settings().sfx = store.settings().sfx === false; store.save(); showLibrary(); $('#settings-pop').hidden = false; };
   $('#b-sync').onclick = () => { store.settings().tab = 'progres'; store.save(); showLibrary(); };

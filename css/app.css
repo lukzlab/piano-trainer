@@ -670,3 +670,6 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 /* Bouton ⟳ : recharger l'appli */
 .reload-btn { min-width: 40px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text2); font-size: 20px; line-height: 1; cursor: pointer; }
 .reload-btn:active { transform: rotate(180deg); transition: transform .3s; }
+
+.midi-diag { flex-basis: 100%; font-size: 13px; line-height: 1.5; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.05); color: var(--text2); }
+.midi-diag sup { color: #e0a43a; }
