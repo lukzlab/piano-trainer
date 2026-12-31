@@ -352,7 +352,7 @@ function showLibrary() {
       <nav class="tabs" role="tablist">${TABS.map(([id, label]) => `<button class="tab ${id === tab ? 'on' : ''}" data-tab="${id}" role="tab">${label}</button>`).join('')}</nav>
       <div class="lib-tools">
         <button class="lvl-chip" data-go="progres" title="Objectif du jour et niveau">${ring(todayXp() / goal(), 26, 3)}<span>Niv. <b>${LV.n}</b></span></button>
-        <span class="midi-dot"></span>
+        <span class="midi-dot"></span><button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
         <button class="btn small ghost" id="b-memo" title="Mémo : la théorie de rappel">📖 Mémo</button>
         <button class="btn small ghost" id="b-settings" aria-label="Réglages">⚙</button>
       </div>
@@ -582,7 +582,7 @@ function openSong(id) {
       <button class="title" id="b-title" title="Renommer">${esc(song.title)}</button>
       <button class="btn small" id="b-video">${nv ? 'Associer une vidéo' : 'Changer de vidéo'}</button>
       <button class="btn key-btn" id="b-key"></button>
-      <span class="midi-dot"></span>
+      <span class="midi-dot"></span><button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
     </div>
     <div class="video-col">
       <div class="video-box">${nv ? '<div class="wheel-box big" id="wheel"></div>' : '<div class="video-fit"><div id="yt"></div></div>'}<div class="attach-panel" id="attach-panel" hidden></div></div>
@@ -1345,7 +1345,7 @@ function openDrills() {
       <div class="drill-head"><b id="d-title"></b><span id="d-step"></span></div>
       <div class="drill-dots" id="d-dots"></div>
       <div class="xp-chip" id="xp-chip"></div>
-      <span class="midi-dot"></span>
+      <span class="midi-dot"></span><button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
     </div>
     <div class="drill-main">
       <div class="drill-card" id="d-card"></div>
@@ -2734,3 +2734,6 @@ sync.start(() => { if (state.view === 'library' && !(document.activeElement && d
 route();
 // rend l'appli installable (voir sw.js)
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+// Bouton ⟳ des barres du haut : recharger l'appli sur la même page, dans sa dernière version.
+document.addEventListener('click', (e) => { if (e.target.closest('[data-reload]')) location.reload(); });

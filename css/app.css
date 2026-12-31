@@ -666,3 +666,7 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 #now i { font-style: normal; font-weight: 700; font-size: clamp(17px, 2.2vw, 22px); color: #fff; background: rgba(255,255,255,.1); border-radius: 8px; padding: 3px 9px; }
 #now i.low { background: #2e5fae; }
 @media (prefers-reduced-motion: reduce) { #now { transition: none; } }
+
+/* Bouton ⟳ : recharger l'appli */
+.reload-btn { min-width: 40px; min-height: 40px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--text2); font-size: 20px; line-height: 1; cursor: pointer; }
+.reload-btn:active { transform: rotate(180deg); transition: transform .3s; }
