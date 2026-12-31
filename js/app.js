@@ -1523,6 +1523,8 @@ function drillSound() {
 
 const nmIn = (ch, key) => '<b>' + esc(T.chordName(ch, key, fr())) + '</b>';
 const notesIn = (ch, key) => esc(P.chordNotes(ch, key, fr()));
+/** Les notes reçues du clavier, de la plus grave à la plus aiguë : pour voir une note en trop. */
+const heardIn = (notes, key) => esc([...new Set(notes.map((n) => T.spell(T.pc(n), key, fr())))].join(' · '));
 
 /** Notes jouées pendant un exercice. */
 function drillNotes(kind) {
@@ -2263,7 +2265,7 @@ function challengeNotes(kind) {
         ? `Bon accord ! Mais écoute la basse : la note grave n’est pas celle-là. Cherche quelle note de l’accord est en bas.`
         : triad && C.same(midi.heldNotes(), triad)
         ? `Bonne base ! Mais il manque une couleur : ajoute une note pour en faire un accord de 7e.`
-        : `Tu joues ${nmIn(c, k)} : ce n’est pas ${chordRef(d, d.step)}.`
+        : `Tu joues ${nmIn(c, k)} <small>(notes reçues : ${heardIn(midi.heldNotes(), k)})</small> : ce n’est pas ${chordRef(d, d.step)}.`
         + (T.analyze(c, k).kind === 'diatonique' ? ` (C’est le ${esc(T.analyze(c, k).roman)} de ${esc(T.keyName(k, fr()))}.)` : '');
       renderDrill();
     }, 450);
