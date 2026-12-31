@@ -653,3 +653,5 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .deg-cell.on i { color: rgba(26, 20, 8, 0.7); }
 .deg-cell { min-width: 0; overflow: hidden; }
 .deg-cell b { font-size: clamp(12px, 1.15vw, 15px); white-space: nowrap; }
+
+.bar-mine { font-size: 13px; padding: 3px 8px; border-radius: 999px; background: rgba(242,213,147,.15); color: #f2d593; margin-right: 6px; white-space: nowrap; }

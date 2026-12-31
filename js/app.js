@@ -827,7 +827,11 @@ function renderWheelBox() {
 function sectionItems(s) {
   const items = J.jazzify(state.song.sections[s].chords, songKey(state.song), level(), fr());
   const v = J.voiceAll(items.map((it) => it.ch));
-  items.forEach((it, k) => { it.midis = v[k]; });
+  items.forEach((it, k) => {
+    it.midis = v[k];
+    const o = it.kind === 'same' && it.orig;
+    if (o && Array.isArray(o.notes) && o.notes.length >= 2) { it.midis = o.notes.slice(); it.mine = true; }
+  });
   return items;
 }
 const itemName = (it, key) => it.name || T.chordName(it.ch, key, fr());
@@ -864,7 +868,8 @@ function renderGrid() {
     const it = items[sel.i];
     const t = itemTime(items, sel.i);
     const was = it.orig && it.kind !== 'same' ? `<s>${esc(T.chordName(it.orig, key, fr()))}</s> → ` : '';
-    bar.innerHTML = `<b class="bar-name">${esc(itemName(it, key))}</b>
+    const mine = it.mine ? '<span class="bar-mine" title="Les touches exactes que tu as jouées en l’ajoutant">🖐 ta position</span>' : '';
+    bar.innerHTML = `<b class="bar-name">${esc(itemName(it, key))}</b>${mine}
       <button class="btn small" data-a="hear">♪ Écouter</button>
       ${t != null && state.player ? `<button class="btn small" data-a="go">▶ Vidéo (${fmtTime(t)})</button>` : ''}
       ${lv === 0 ? `<button class="btn small" data-a="replace">↻ Remplacer par l’accord joué</button>
@@ -999,7 +1004,7 @@ function gridAction(a) {
     const ch = list[sel.i];
     if (a === 'replace') {
       if (!state.live) { toast('Joue d’abord un accord'); return; }
-      list[sel.i] = { ...state.live, t: ch.t };
+      list[sel.i] = { ...state.live, t: ch.t, ...takeTouch() };
     }
     if (a === 'del') { list.splice(sel.i, 1); state.selected = null; setHint(null); }
     if (a === 'left' && sel.i > 0) { [list[sel.i - 1], list[sel.i]] = [list[sel.i], list[sel.i - 1]]; sel.i--; }
@@ -1016,7 +1021,7 @@ function addLive() {
   if (!state.live) { toast('Joue d’abord un accord'); return; }
   const song = state.song;
   const t = state.player && state.player.ready ? Math.round(state.player.time() * 10) / 10 : null;
-  const ch = { root: state.live.root, quality: state.live.quality, bass: state.live.bass, t };
+  const ch = { root: state.live.root, quality: state.live.quality, bass: state.live.bass, t, ...takeTouch() };
   const sel = state.selected;
   let s = state.section, i;
   if (sel) { s = sel.s; i = sel.i + 1; song.sections[s].chords.splice(i, 0, ch); state.selected = { s, i }; }
@@ -1024,6 +1029,12 @@ function addLive() {
   state.fresh = { s, i };
   store.touch(song);
   renderAll();
+}
+
+/** Les touches exactement tenues (hauteur comprise), pour se souvenir de la position jouée. */
+function takeTouch() {
+  const notes = midi.heldNotes();
+  return notes.length >= 2 ? { notes } : {};
 }
 
 // ───────────────────────────────────────────── clavier à l'écran
