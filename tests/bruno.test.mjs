@@ -56,3 +56,22 @@ test('F–A♭–B–D en Do mineur : B°7/F, la dominante G7♭9 sans G', async
   // B°/F (F B D) : G7 sans G
   assert.equal(chordName(identifyChord([53, 59, 62]), Cm), 'B°/F');
 });
+
+test('double lecture : le nom qui colle à la tonalité', async () => {
+  const { nameInKey, identifyChord: id, chordName } = await import('../js/theory.js');
+  const Cm = { tonic: 0, mode: 'minor' };
+  const Am = { tonic: 9, mode: 'minor' };
+  const C = { tonic: 0, mode: 'major' };
+  // Mi♭ · Sol · Si♭ · Do, Mi♭ à la basse : E♭6 hors contexte, Cm7/E♭ en Do mineur
+  const eb6 = id([63, 67, 70, 72]);
+  assert.equal(chordName(eb6, null), 'E♭6');
+  const r = nameInKey(eb6, Cm);
+  assert.deepEqual([r.root, r.quality, r.bass], [0, 'm7', 3]);
+  // C6 reste C6 en Do majeur, devient Am7/C en La mineur
+  const c6 = id([48, 52, 55, 57]);
+  assert.equal(nameInKey(c6, C).quality, '6');
+  assert.deepEqual([nameInKey(c6, Am).root, nameInKey(c6, Am).quality], [9, 'm7']);
+  // Un accord sans double lecture ne bouge pas
+  const g = id([55, 59, 62]);
+  assert.deepEqual(nameInKey(g, Cm), g);
+});

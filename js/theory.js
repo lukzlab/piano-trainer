@@ -444,7 +444,28 @@ export const scaleName = (g, fr = false) => keyName(g.key, fr) + (g.harmonic ? '
  * en Do mineur, F–A♭–B–D s'appelle B°7/F (G7♭9 sans G), pas F°7.
  */
 export function nameInKey(ch, key) {
-  if (!ch || !key || ch.quality !== 'dim7') return ch;
-  const rl = rootlessDominant(ch, key);
-  return rl && rl.score > 0 ? { ...ch, root: pc(rl.root + 4) } : ch;
+  if (!ch || !key) return ch;
+  if (ch.quality === 'dim7') {
+    const rl = rootlessDominant(ch, key);
+    return rl && rl.score > 0 ? { ...ch, root: pc(rl.root + 4) } : ch;
+  }
+  // Accord à double lecture (E♭6 = Cm7/E♭, C6 = Am7/C…) : si l'une des lectures a
+  // pour fondamentale la tonique du morceau, c'est elle qu'on affiche.
+  if (ch.root === key.tonic) return ch;
+  const alt = chordReadings(ch).find((r) => r.root === key.tonic);
+  return alt ? { ...ch, root: alt.root, quality: alt.quality } : ch;
+}
+
+/** Les autres noms possibles pour exactement les mêmes notes (sans note omise). */
+export function chordReadings(ch) {
+  const pcs = chordPcs(ch);
+  const out = [];
+  for (const root of pcs) {
+    const rel = pcs.map((p) => pc(p - root));
+    for (const q of QUALITIES) {
+      if (q.id === '5' || (root === ch.root && q.id === ch.quality)) continue;
+      if (sameSet(rel, q.iv)) out.push({ root, quality: q.id });
+    }
+  }
+  return out;
 }
