@@ -166,3 +166,8 @@ premier coup »). Suivi dans `history` : `{day, full, drills}`, série de jours,
 - Phase tonalité : toucher une case de la boussole = candidat. Puce de tonalité : vert attendue, orange transposée (vidéo), rouge refusée (synthé).
 - Frise « Les 7 accords de la gamme » (settings.strip, affichée par défaut) : degré joué allumé, degrés trouvés soulignés, clic = écouter.
 - Gammes : plus de passage par appui long (pédale ou Suivant). Jauge : notes différentes d'affilée sur 7.
+
+## Clavier MIDI de JB : notes fantômes (31/12)
+- Le clavier arrangeur envoie plusieurs canaux sur sa prise USB-MIDI (une couche une octave plus haut, parfois une autre note) : c'étaient les « octaves fantômes ». `js/midi.js` n'écoute plus que la source (entrée + canal) qui reçoit le plus de notes ; le clavier à l'écran s'y ajoute.
+- Réglages → « 🎹 Diagnostic MIDI » montre les canaux reçus et les derniers messages.
+- Garde-fous restés en place : octaves doublées ignorées dans « sans sauter », accord rejugé quand une note est relâchée dans les défis, notes reçues affichées dans le message d'erreur.
