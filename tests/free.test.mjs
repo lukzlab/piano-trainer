@@ -83,3 +83,13 @@ test('basses qui piègent et compilations', async () => {
   assert.ok(EAR_HIDE.test('Rush E | SLOW Piano Tutorial'));
   assert.ok(!EAR_HIDE.test('Harry Styles - As It Was (Official Audio)'));
 });
+
+test('basse sur le ♭VII en mineur : Hello (Fa mineur)', async () => {
+  const { bassHint } = await import('../js/free.js');
+  const { spell, pc } = await import('../js/theory.js');
+  const Fm = { tonic: 5, mode: 'minor' }, sp = (p) => spell(pc(p), Fm, true);
+  const h = bassHint(3, Fm, sp);
+  assert.match(h, /La♭\/Mi♭/);
+  assert.doesNotMatch(h, /emprunté/);
+  assert.match(bassHint(3, { tonic: 5, mode: 'major' }, sp), /emprunté/);
+});

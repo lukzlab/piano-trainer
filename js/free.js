@@ -150,7 +150,8 @@ export function bassHint(p, key, sp) {
   if (iv === 11) return `${sp(p)} (VII) : souvent le V renversé, ${sp(t + 7)}/${sp(p)}. La sensible à la basse monte d’un demi-ton vers ${sp(t)}, la maison.`;
   if (iv === 4 && !m) return `${sp(p)} (III) : souvent la maison renversée, ${sp(t)}/${sp(p)}, plutôt qu’un accord de III.`;
   if (iv === 3 && m) return `${sp(p)} (♭III) : l’accord de ♭III, ou la maison renversée, ${sp(t)}m/${sp(p)}.`;
-  if (iv === 10) return `${sp(p)} (♭VII) : un accord emprunté au mineur, très courant en pop et en rock.`;
+  if (iv === 10 && !m) return `${sp(p)} (♭VII) : un accord emprunté au mineur, très courant en pop et en rock.`;
+  if (iv === 10 && m) return `${sp(p)} (♭VII) : l’accord de ♭VII, ou ♭III renversé (${sp(t + 3)}/${sp(p)}) : c’est souvent une basse qui descend pas à pas vers le ♭VI.`;
   if (iv === 7) return null;
   return null;
 }
