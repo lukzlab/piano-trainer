@@ -536,7 +536,7 @@ function studyVideo(id, title) {
 const ytSearchUrl = (q) => 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
 
 /** Champ unique : un lien ouvre la vidéo, des mots lancent une recherche dans l'appli. */
-function bindFinder(form, box, onPick) {
+function bindFinder(form, box, onPick, hide = null) {
   const input = form.querySelector('input');
   let last = null;
   input.oninput = () => { if (!input.value.trim()) { box.hidden = true; box.innerHTML = ''; } };
@@ -577,7 +577,9 @@ function bindFinder(form, box, onPick) {
       box.innerHTML = `<div class="results-msg">Aucune vidéo trouvée pour « ${esc(text)} ».</div>`;
       return;
     }
-    showResults(box, items, onPick);
+    const shown = hide ? items.filter((v) => !hide.test(v.title)) : items;
+    const gone = items.length - shown.length;
+    showResults(box, shown, onPick, gone ? `Touche une vidéo · ${gone} tuto${gone > 1 ? 's' : ''} ou reprise${gone > 1 ? 's' : ''} au clavier masqué${gone > 1 ? 's' : ''}` : undefined);
   };
   const plb = form.querySelector('[data-playlist]');
   if (plb) plb.onclick = () => { last = null; showPlaylist(box, onPick); };
@@ -2878,14 +2880,15 @@ function freeFinder() {
   const q = f.kind === 'impro' ? F.improQuery(f.round) : f.query;
   const msg = f.kind === 'impro'
     ? `<b>Choisis un fond musical</b><br><span>${esc(F.styleOf(f.round).title)} en ${esc(T.keyName(F.improKey(f.round), fr()))} : prends une vidéo d’au moins 5 minutes.</span>`
-    : '<b>Choisis un morceau qui te plaît</b><br><span>Évite les tutos qui montrent le clavier ou les accords : l’oreille d’abord.</span>';
+    : '<b>Prends la version originale</b><br><span>Audio officiel ou clip : pas de tuto ni de mains au clavier, l’oreille d’abord. Les tutos sont masqués.</span>';
   $('#f-video').innerHTML = `<div class="chal-video">${videoForm(msg, q)}</div>`;
   bindFinder($('#attach'), $('#attach-results'), (v) => {
     f.videoId = v.id; f.title = v.title;
-    if (f.kind === 'ear') { f.phase = 'listen'; f.notes = []; f.heard = null; }
+    if (f.kind === 'ear' && F.SHOWS_ANSWER.test(v.title || '')) toast('Cette vidéo semble montrer le clavier : cache-la si tu veux chercher à l’oreille');
+    if (f.kind === 'ear') {     f.phase = 'listen'; f.notes = []; f.heard = null; }
     mountFreeVideo();
     renderFree();
-  });
+  }, f.kind === 'ear' ? F.SHOWS_ANSWER : null);
   $('#attach').requestSubmit();
 }
 
@@ -2996,10 +2999,10 @@ function renderFree() {
   } else if (!f.videoId) {
     html = `<div class="d-key">🎧 L’oreille sur un vrai morceau</div>
       <div class="d-big">Choisis un morceau</div>
-      <div class="d-sub">À droite, une recherche au hasard. Sur ce morceau, tu chercheras sans aide :</div>
+      <div class="d-sub">À droite, un morceau connu tiré au hasard (ou un de ta playlist). Sur ce morceau, tu chercheras sans aide :</div>
       <ol class="f-steps"><li>la note où la musique se pose (la maison) ;</li><li>les notes qui vont avec (la gamme) ;</li><li>la basse des premiers accords.</li></ol>
       <div class="d-sub">Pas de réponse officielle : l’appli te renvoie un miroir de ce que tu as joué.</div>
-      <div class="d-actions"><button class="btn" data-fa="redraw">🎲 Autre recherche</button></div>`;
+      <div class="d-actions"><button class="btn" data-fa="redraw">🎲 Autre morceau</button></div>`;
   } else if (f.phase === 'listen') {
     const hn = f.heard ? esc(T.keyName(f.heard, fr())) : '';
     html = `<div class="d-key">${esc(f.title || 'Ton morceau')}</div>
@@ -3035,7 +3038,7 @@ function freeAction(a) {
   if (a === 'redraw') {
     const st = freeStats();
     if (f.kind === 'impro') f.round = F.improRound(Math.random, st.impro, f.round);
-    else { let q = f.query; for (let i = 0; i < 6 && q === f.query; i++) q = F.earQuery(Math.random, st.ear); f.query = q; f.home = null; f.bass = []; f.phase = 'listen'; }
+    else { f.query = F.earQuery(Math.random, st.ear, f.query); f.home = null; f.bass = []; f.phase = 'listen'; }
     f.phase = f.kind === 'impro' ? 'pick' : 'listen';
     freeFinder(); renderFree(); renderKeys();
     return;

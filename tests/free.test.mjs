@@ -59,3 +59,15 @@ test('degré des basses', async () => {
   assert.equal(bassDegree(5, { tonic: 0, mode: 'major' }), 'IV');
   assert.equal(bassDegree(8, { tonic: 0, mode: 'minor' }), '♭VI');
 });
+
+test('oreille : version originale, tutos repérés', async () => {
+  const { earQuery, SHOWS_ANSWER, EAR_SONGS } = await import('../js/free.js');
+  const q = earQuery(() => 0, 0);
+  assert.match(q, /official audio$/);
+  assert.notEqual(earQuery(() => 0, 0, q), q === earQuery(() => 0, 0, q) ? null : q);
+  assert.ok(EAR_SONGS.length > 30);
+  for (const t of ['Master 5 Hit Songs Today with Just 4 Piano Chords', 'Rush E | SLOW Piano Tutorial', 'Megalovania EASY Piano Tutorial', 'Adele - Skyfall - Piano Cover + Sheet Music', '4 Easy Songs For Beginners (Piano Tutorial)'])
+    assert.ok(SHOWS_ANSWER.test(t), t);
+  for (const t of ['Adele - Someone Like You (Official Audio)', 'Stromae - Papaoutai (Official Video)', 'Zaz - Je veux (Clip officiel)'])
+    assert.ok(!SHOWS_ANSWER.test(t), t);
+});

@@ -2,17 +2,40 @@
 // Logique pure (pas de DOM) : ce qui se teste.
 import { pc, spell, guessScales, SCALES } from './theory.js';
 
-/** Recherches YouTube pour l'oreille : des morceaux simples d'abord, plus variés ensuite. */
-export const EAR_QUERIES = [
-  ['pop piano cover easy', 'pop ballad piano cover', 'chanson française piano cover', 'disney piano cover', 'film soundtrack piano cover'],
-  ['soul piano cover', 'pop hits piano cover', 'reggae piano cover', 'gospel piano cover', 'bossa nova piano cover'],
+/**
+ * Des morceaux connus à l'harmonie simple, cherchés dans leur version originale
+ * (pas de reprise au piano : voir les mains, c'est lire la réponse au lieu de l'écouter).
+ * Niveau 1 : 3 ou 4 accords qui tournent ; niveau 2 : plus variés.
+ */
+export const EAR_SONGS = [
+  ['Let It Be', 'The Beatles', 1], ['Someone Like You', 'Adele', 1], ['Stand By Me', 'Ben E. King', 1],
+  ["I'm Yours", 'Jason Mraz', 1], ['Perfect', 'Ed Sheeran', 1], ['Zombie', 'The Cranberries', 1],
+  ["Don't Stop Believin'", 'Journey', 1], ['With or Without You', 'U2', 1], ['Apologize', 'OneRepublic', 1],
+  ['Shallow', 'Lady Gaga', 1], ['Hey Soul Sister', 'Train', 1], ['Wake Me Up', 'Avicii', 1],
+  ['Pompeii', 'Bastille', 1], ['Dernière danse', 'Indila', 1], ['Je veux', 'Zaz', 1],
+  ['Alors on danse', 'Stromae', 1], ['Papaoutai', 'Stromae', 1], ['Elle me dit', 'Mika', 1],
+  ['La grenade', 'Clara Luciani', 1], ['Tout oublier', 'Angèle', 1], ['Riptide', 'Vance Joy', 1],
+  ['Counting Stars', 'OneRepublic', 1], ['Photograph', 'Ed Sheeran', 1], ['Aline', 'Christophe', 1],
+  ['Someone You Loved', 'Lewis Capaldi', 2], ['All of Me', 'John Legend', 2], ['Just the Way You Are', 'Bruno Mars', 2],
+  ['Creep', 'Radiohead', 2], ['Yesterday', 'The Beatles', 2], ['Imagine', 'John Lennon', 2],
+  ["Isn't She Lovely", 'Stevie Wonder', 2], ['Get Lucky', 'Daft Punk', 2], ['Valerie', 'Amy Winehouse', 2],
+  ['Sunday Morning', 'Maroon 5', 2], ['Englishman in New York', 'Sting', 2], ['La vie en rose', 'Édith Piaf', 2],
 ];
 
-/** Une recherche au hasard, selon le nombre d'écoutes déjà faites. */
-export function earQuery(rng = Math.random, done = 0) {
-  const pool = done < 5 ? EAR_QUERIES[0] : EAR_QUERIES[0].concat(EAR_QUERIES[1]);
-  return pool[Math.floor(rng() * pool.length)];
+/** Un morceau au hasard (le niveau 2 s'ouvre après 5 écoutes) et sa recherche : la version originale. */
+export function earQuery(rng = Math.random, done = 0, avoid = null) {
+  const pool = EAR_SONGS.filter((s) => s[2] === 1 || done >= 5);
+  let q;
+  for (let i = 0; i < 8; i++) {
+    const [t, a] = pool[Math.floor(rng() * pool.length)];
+    q = t + ' ' + a + ' official audio';
+    if (q !== avoid) break;
+  }
+  return q;
 }
+
+/** Les vidéos qui montrent la réponse (tutos, reprises au clavier, accords) : masquées pour l'oreille. */
+export const SHOWS_ANSWER = /tuto|tutorial|lesson|le[cç]on|synthesia|how to play|comment jouer|piano cover|cover piano|easy piano|piano easy|chords?\b|accords|karaoke|sheet music|partition/i;
 
 /** Les styles d'impro : une gamme (degrés depuis la tonique) et la recherche YouTube qui va avec. */
 export const STYLES = [
