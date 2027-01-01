@@ -579,7 +579,7 @@ function bindFinder(form, box, onPick, hide = null) {
     }
     const shown = hide ? items.filter((v) => !hide.test(v.title)) : items;
     const gone = items.length - shown.length;
-    showResults(box, shown, onPick, gone ? `Touche une vidéo · ${gone} tuto${gone > 1 ? 's' : ''} ou reprise${gone > 1 ? 's' : ''} au clavier masqué${gone > 1 ? 's' : ''}` : undefined);
+    showResults(box, shown, onPick, gone ? `Touche une vidéo · ${gone} masquée${gone > 1 ? 's' : ''} (tutos, reprises au clavier, compilations)` : undefined);
   };
   const plb = form.querySelector('[data-playlist]');
   if (plb) plb.onclick = () => { last = null; showPlaylist(box, onPick); };
@@ -2885,10 +2885,11 @@ function freeFinder() {
   bindFinder($('#attach'), $('#attach-results'), (v) => {
     f.videoId = v.id; f.title = v.title;
     if (f.kind === 'ear' && F.SHOWS_ANSWER.test(v.title || '')) toast('Cette vidéo semble montrer le clavier : cache-la si tu veux chercher à l’oreille');
+    else if (f.kind === 'ear' && F.COMPILATION.test(v.title || '')) toast('Une compilation : le titre en haut ne dira pas quel morceau tu écoutes');
     if (f.kind === 'ear') {     f.phase = 'listen'; f.notes = []; f.heard = null; }
     mountFreeVideo();
     renderFree();
-  }, f.kind === 'ear' ? F.SHOWS_ANSWER : null);
+  }, f.kind === 'ear' ? F.EAR_HIDE : null);
   $('#attach').requestSubmit();
 }
 
@@ -3023,6 +3024,12 @@ function renderFree() {
       <div class="d-sub">${mirrorHtml(f)}</div>
       ${done ? '' : '<div class="d-sub"><b>Dernière mission :</b> relève la basse des 3 ou 4 premiers accords. Joue-les une à une à la main gauche, sous le Do du milieu : elles s’écrivent ici, avec leur degré.</div>'}
       <div class="f-bass">${f.bass.length ? f.bass.map((p) => `<span class="f-chip"><b>${esc(T.spell(p, key, fr()))}</b><i>${F.bassDegree(p, key)}</i></span>`).join('<span class="f-arrow">→</span>') : '<span class="f-empty">Les basses apparaîtront ici</span>'}</div>
+      ${(() => { const sp = (p) => T.spell(T.pc(p), key, fr()); const hs = [...new Set(f.bass.map((p) => F.bassHint(p, key, sp)).filter(Boolean))]; return hs.length ? `<div class="f-hints">${hs.map((h) => `<p>💡 ${esc(h)}</p>`).join('')}</div>` : ''; })()}
+      ${done ? '' : `<details class="f-help"><summary>Tu n’entends pas la basse ?</summary><ul>
+        <li>Ralentis (×0,75) et fais une boucle A–B sur un ou deux accords.</li>
+        <li>Joue une note grave, puis glisse d’un demi-ton à la fois : la bonne se fond dans le son, les autres frottent.</li>
+        <li>La basse change en général en même temps que l’accord, et retombe souvent sur la maison en fin de phrase.</li>
+        <li>Mix trop chargé ? Prends un autre morceau (🎲) : ceux au piano ou à la guitare s’entendent mieux. Tu peux aussi terminer sans les basses.</li></ul></details>`}
       ${done ? `<div class="d-sub">Bravo, une écoute de plus${f.gained ? ` · <b>+${f.gained} points</b>` : ''}. Tu peux garder ce morceau pour relever toute sa grille.</div>` : ''}
       <div class="d-actions">${done ? '<button class="btn primary" data-fa="redraw">🎲 Un autre morceau</button><button class="btn" data-fa="keep">➕ Ajouter à mes morceaux</button><button class="btn" data-fa="home">Accueil</button>'
         : '<button class="btn primary" data-fa="finish">✓ Terminer</button><button class="btn" data-fa="clear">↺ Effacer les basses</button><button class="btn" data-fa="rehome">Changer de maison</button>'}</div>`;

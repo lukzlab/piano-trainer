@@ -711,3 +711,7 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .result { position: relative; }
 .result-mine { position: absolute; top: 6px; left: 6px; font-style: normal; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 8px; background: rgba(20, 22, 28, 0.85); color: #7fd49a; }
 .results-head .linkish { all: unset; cursor: pointer; color: var(--accent); text-decoration: underline; margin-left: 6px; }
+.f-hints p { margin: 0; color: var(--text2); font-size: 14px; line-height: 1.5; }
+.f-help { color: var(--text2); font-size: 14px; }
+.f-help summary { cursor: pointer; color: var(--accent); }
+.f-help ul { margin: 6px 0 0; padding-left: 20px; line-height: 1.55; }

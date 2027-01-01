@@ -71,3 +71,15 @@ test('oreille : version originale, tutos repérés', async () => {
   for (const t of ['Adele - Someone Like You (Official Audio)', 'Stromae - Papaoutai (Official Video)', 'Zaz - Je veux (Clip officiel)'])
     assert.ok(!SHOWS_ANSWER.test(t), t);
 });
+
+test('basses qui piègent et compilations', async () => {
+  const { bassHint, EAR_HIDE } = await import('../js/free.js');
+  const { spell, pc } = await import('../js/theory.js');
+  const A = { tonic: 9, mode: 'major' }, sp = (p) => spell(pc(p), A, true);
+  assert.match(bassHint(8, A, sp), /Mi\/Sol♯/); // Sol♯ en La majeur : Mi/Sol♯
+  assert.match(bassHint(1, A, sp), /La\/Do♯/);
+  assert.equal(bassHint(11, A, sp), null); // Si, le II : rien à signaler
+  assert.ok(EAR_HIDE.test('Pop Music 2025 - Top Pop Songs 2025 - Billboard Top 100'));
+  assert.ok(EAR_HIDE.test('Rush E | SLOW Piano Tutorial'));
+  assert.ok(!EAR_HIDE.test('Harry Styles - As It Was (Official Audio)'));
+});

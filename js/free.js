@@ -11,11 +11,11 @@ export const EAR_SONGS = [
   ['Let It Be', 'The Beatles', 1], ['Someone Like You', 'Adele', 1], ['Stand By Me', 'Ben E. King', 1],
   ["I'm Yours", 'Jason Mraz', 1], ['Perfect', 'Ed Sheeran', 1], ['Zombie', 'The Cranberries', 1],
   ["Don't Stop Believin'", 'Journey', 1], ['With or Without You', 'U2', 1], ['Apologize', 'OneRepublic', 1],
-  ['Shallow', 'Lady Gaga', 1], ['Hey Soul Sister', 'Train', 1], ['Wake Me Up', 'Avicii', 1],
-  ['Pompeii', 'Bastille', 1], ['Dernière danse', 'Indila', 1], ['Je veux', 'Zaz', 1],
-  ['Alors on danse', 'Stromae', 1], ['Papaoutai', 'Stromae', 1], ['Elle me dit', 'Mika', 1],
+  ['Shallow', 'Lady Gaga', 1], ['Hey Soul Sister', 'Train', 1], ['Hello', 'Adele', 1],
+  ['Fix You', 'Coldplay', 1], ['Dernière danse', 'Indila', 1], ['Je veux', 'Zaz', 1],
+  ['Les Champs-Élysées', 'Joe Dassin', 1], ['Papaoutai', 'Stromae', 1], ['Elle me dit', 'Mika', 1],
   ['La grenade', 'Clara Luciani', 1], ['Tout oublier', 'Angèle', 1], ['Riptide', 'Vance Joy', 1],
-  ['Counting Stars', 'OneRepublic', 1], ['Photograph', 'Ed Sheeran', 1], ['Aline', 'Christophe', 1],
+  ['Say Something', 'A Great Big World', 1], ['Photograph', 'Ed Sheeran', 1], ['Aline', 'Christophe', 1],
   ['Someone You Loved', 'Lewis Capaldi', 2], ['All of Me', 'John Legend', 2], ['Just the Way You Are', 'Bruno Mars', 2],
   ['Creep', 'Radiohead', 2], ['Yesterday', 'The Beatles', 2], ['Imagine', 'John Lennon', 2],
   ["Isn't She Lovely", 'Stevie Wonder', 2], ['Get Lucky', 'Daft Punk', 2], ['Valerie', 'Amy Winehouse', 2],
@@ -36,6 +36,11 @@ export function earQuery(rng = Math.random, done = 0, avoid = null) {
 
 /** Les vidéos qui montrent la réponse (tutos, reprises au clavier, accords) : masquées pour l'oreille. */
 export const SHOWS_ANSWER = /tuto|tutorial|lesson|le[cç]on|synthesia|how to play|comment jouer|piano cover|cover piano|easy piano|piano easy|chords?\b|accords|karaoke|sheet music|partition/i;
+
+/** Les compilations (« Top 100 », mix de 2 h…) : on ne sait plus quel morceau on écoute. */
+export const COMPILATION = /\btop ?\d+|billboard|playlist|\bmix\b|compilation|best songs|greatest hits|non[- ]?stop|\d+ ?(hours?|heures?)\b|\bhits 20\d\d/i;
+/** Ce qu'on masque dans les résultats pour l'oreille. */
+export const EAR_HIDE = new RegExp(SHOWS_ANSWER.source + '|' + COMPILATION.source, 'i');
 
 /** Les styles d'impro : une gamme (degrés depuis la tonique) et la recherche YouTube qui va avec. */
 export const STYLES = [
@@ -135,3 +140,17 @@ export function earGauge(notes) {
 // Le degré d'une note de basse dans une tonalité, lu depuis le majeur (comme ailleurs dans l'appli : i, ♭III, ♭VI…).
 const ROMAN = ['I', '♭II', 'II', '♭III', 'III', 'IV', '♯IV', 'V', '♭VI', 'VI', '♭VII', 'VII'];
 export const bassDegree = (p, key) => ROMAN[pc(p - key.tonic)];
+
+/**
+ * Les basses qui piègent : une basse n'est pas toujours la fondamentale de l'accord.
+ * sp(pc) écrit une note. Renvoie une phrase, ou null.
+ */
+export function bassHint(p, key, sp) {
+  const t = key.tonic, iv = pc(p - t), m = key.mode === 'minor' ? 'm' : '';
+  if (iv === 11) return `${sp(p)} (VII) : souvent le V renversé, ${sp(t + 7)}/${sp(p)}. La sensible à la basse monte d’un demi-ton vers ${sp(t)}, la maison.`;
+  if (iv === 4 && !m) return `${sp(p)} (III) : souvent la maison renversée, ${sp(t)}/${sp(p)}, plutôt qu’un accord de III.`;
+  if (iv === 3 && m) return `${sp(p)} (♭III) : l’accord de ♭III, ou la maison renversée, ${sp(t)}m/${sp(p)}.`;
+  if (iv === 10) return `${sp(p)} (♭VII) : un accord emprunté au mineur, très courant en pop et en rock.`;
+  if (iv === 7) return null;
+  return null;
+}
