@@ -2894,6 +2894,11 @@ function freeFinder() {
     if (f.kind === 'ear' && F.SHOWS_ANSWER.test(v.title || '')) toast('Cette vidéo semble montrer le clavier : cache-la si tu veux chercher à l’oreille');
     else if (f.kind === 'ear' && F.COMPILATION.test(v.title || '')) toast('Une compilation : le titre en haut ne dira pas quel morceau tu écoutes');
     if (f.kind === 'ear') {     f.phase = 'listen'; f.notes = []; f.heard = null; }
+    const fit = f.kind === 'impro' && F.fitRound(f.round, v.title);
+    if (fit) {
+      f.round = fit;
+      toast(`Cette vidéo est en ${T.keyName(F.improKey(fit), fr())} : la gamme s’adapte`);
+    }
     mountFreeVideo();
     renderFree();
   }, f.kind === 'ear' ? F.EAR_HIDE : null);

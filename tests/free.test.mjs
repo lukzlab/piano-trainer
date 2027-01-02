@@ -93,3 +93,19 @@ test('basse sur le ♭VII en mineur : Hello (Fa mineur)', async () => {
   assert.doesNotMatch(h, /emprunté/);
   assert.match(bassHint(3, { tonic: 5, mode: 'major' }, sp), /emprunté/);
 });
+
+test('impro : la tonalité écrite dans le titre de la vidéo', async () => {
+  const { titleKey, fitRound } = await import('../js/free.js');
+  assert.deepEqual(titleKey('A MINOR MELANCHOLIC Guitar Lab Tracks'), { tonic: 9, mode: 'minor' });
+  assert.deepEqual(titleKey('Sad Piano Backing Track in Em'), { tonic: 4, mode: 'minor' });
+  assert.deepEqual(titleKey('Ballad Backing Track F# Major'), { tonic: 6, mode: 'major' });
+  assert.deepEqual(titleKey('Emotional backing track (Bb minor)'), { tonic: 10, mode: 'minor' });
+  assert.deepEqual(titleKey('Slow blues in A'), { tonic: 9, mode: null });
+  assert.deepEqual(titleKey('Fond musical La mineur'), { tonic: 9, mode: 'minor' });
+  assert.equal(titleKey('I Am Yours - piano backing track'), null);
+  assert.equal(titleKey('Relaxing piano music'), null);
+  assert.deepEqual(fitRound({ style: 'minor', tonic: 4 }, 'A MINOR MELANCHOLIC'), { style: 'minor', tonic: 9 });
+  assert.deepEqual(fitRound({ style: 'blues', tonic: 4 }, 'Slow blues in A'), { style: 'blues', tonic: 9 });
+  assert.deepEqual(fitRound({ style: 'minor', tonic: 4 }, 'Pop ballad C major'), { style: 'ballad', tonic: 0 });
+  assert.equal(fitRound({ style: 'minor', tonic: 4 }, 'Sad backing track E minor'), null);
+});

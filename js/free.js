@@ -70,6 +70,36 @@ export function improRound(rng = Math.random, done = 0, avoid = null) {
   return r;
 }
 export const styleOf = (r) => STYLES.find((s) => s.id === r.style);
+
+// La tonalité écrite dans le titre d'une vidéo : « A minor », « Em », « in Bb », « La mineur »…
+const LETTER = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const FR_NOTE = { do: 0, 'ré': 2, re: 2, mi: 4, fa: 5, sol: 7, la: 9, si: 11 };
+const acc = (a) => (!a ? 0 : /#|♯|sharp|dièse|diese/i.test(a) ? 1 : -1);
+export function titleKey(title = '') {
+  const t = String(title);
+  let m = t.match(/(?:^|[^\w#♯♭])([A-Ga-g])(#|♯|b|♭|\s?-?sharp|\s?-?flat)?\s?(minor|min|major|maj)\b/i)
+    || t.match(/(?<!\bI)(?:^|[^\w#♯♭])([A-G])(#|♯|b|♭)?(m)(?![\w#♯])/); // « Em », mais pas « I Am »
+  if (m) {
+    const mode = /^m(in(or)?)?$/.test(m[3]) || /^minor|^min$/i.test(m[3]) ? 'minor' : 'major';
+    return { tonic: (LETTER[m[1].toUpperCase()] + acc(m[2]) + 12) % 12, mode };
+  }
+  m = t.match(/\b(do|ré|re|mi|fa|sol|la|si)\s?(#|♯|b|♭|dièse|diese|bémol|bemol)?\s(mineur|majeur)\b/i);
+  if (m) return { tonic: (FR_NOTE[m[1].toLowerCase()] + acc(m[2]) + 12) % 12, mode: /mineur/i.test(m[3]) ? 'minor' : 'major' };
+  m = t.match(/\b(?:in|key of)\s([A-G])(#|♯|b|♭)?(?![\w#♯])/);
+  if (m) return { tonic: (LETTER[m[1]] + acc(m[2]) + 12) % 12, mode: null };
+  return null;
+}
+
+/** La vidéo choisie est dans une autre tonalité que le tirage : on adapte le tirage à la vidéo. */
+export function fitRound(r, title) {
+  const k = titleKey(title);
+  if (!k) return null;
+  const st = styleOf(r);
+  const mode = k.mode || st.mode;
+  const style = mode === st.mode ? st.id : mode === 'major' ? 'ballad' : 'minor';
+  if (k.tonic === r.tonic && style === r.style) return null;
+  return { style, tonic: k.tonic };
+}
 export const improKey = (r) => ({ tonic: r.tonic, mode: styleOf(r).mode });
 export const improQuery = (r) => styleOf(r).q(EN[r.tonic]);
 export const improPcs = (r) => styleOf(r).steps.map((s) => pc(r.tonic + s));
