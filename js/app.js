@@ -2285,7 +2285,7 @@ function renderChallengesCard() {
       const d = done[s.id] || {};
       const ready = G.songReady(s.id, store.pathProgress()), u = G.songUnlock(s.id);
       return `<div class="chal-row"><span class="chal-t">${esc(s.title)} <small>${esc(s.artist)}${ready ? ' · <b class="chal-ready">prêt pour toi</b>' : ` · après l’étape ${u.n}`}</small></span>
-        ${d.synth || d.video ? `<button class="btn small" data-an-chal="${s.id}" title="Analyse du morceau">📖</button>` : ''}
+        ${d.synth || d.video ? `<button class="btn small" data-an-chal="${s.id}" title="Analyse du morceau">📖 Analyse</button>` : '<span class="chal-none"></span>'}
         ${s.video ? `<button class="btn small ${d.video ? 'okb' : 'primary'}" data-chal="${s.id}" data-mode="video" title="Sur la vraie vidéo">▶ vidéo${d.video ? ' ✓' : ''}</button>` : '<span class="chal-none"></span>'}
         <button class="btn small ${d.synth ? 'okb' : ''}" data-chal="${s.id}" data-mode="synth" title="L’appli joue la boucle au synthé">🎹${d.synth ? ' ✓' : ''}</button></div>`;
     }).join('')}</details>`; }).join('')}</div>`;

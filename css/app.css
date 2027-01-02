@@ -420,7 +420,7 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .chal-lt { display: flex; flex-direction: column; margin-bottom: 6px; }
 .chal-lt b { font-size: 14px; }
 .chal-lt span { color: var(--text3); font-size: 12px; }
-.chal-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
+.chal-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
 .chal-row:first-of-type { border-top: 0; }
 .chal-t { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chal-t small { color: var(--text3); font-size: 12px; }
