@@ -16,7 +16,11 @@ test('Niveaux : seuils 0, 100, 300, 600', () => {
   assert.equal(G.levelOf(99).n, 1);
   assert.equal(G.levelOf(100).n, 2);
   assert.equal(G.levelOf(650).n, 4);
-  assert.equal(G.levelOf(650).title, 'Musicien');
+  assert.equal(G.levelOf(650).title, 'Apprenti');
+  assert.equal(G.titleOf(8), 'Oreille en éveil');
+  assert.equal(G.titleOf(35), 'Harmoniste');
+  assert.equal(G.titleOf(36), 'Jazzman');
+  assert.equal(G.titleOf(80), 'Maestro');
   assert.equal(G.levelOf(200).pct, 50);
 });
 

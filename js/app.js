@@ -113,7 +113,7 @@ function addXp(entry) {
   if (state.drill) state.drill.gained = (state.drill.gained || 0) + (entry.xp || 0);
   if (had < goal() && now >= goal()) celebrate('🎯', 'Objectif du jour atteint', now + ' points aujourd’hui', 'goal');
   const L = G.levelOf(after.xp);
-  if (L.n > lvl) celebrate('⬆️', 'Niveau ' + L.n + ' · ' + L.title, 'Tu passes un cap !', 'level');
+  if (L.n > lvl) celebrate('⬆️', 'Niveau ' + L.n + ' · ' + L.title, G.titleOf(lvl) !== L.title ? 'Nouveau titre !' : 'Tu passes un cap !', 'level');
   const got = G.earnedBadges(gameCtx()).filter((id) => !seen.includes(id));
   for (const id of got) {
     const b = G.BADGES.find((x) => x.id === id);
@@ -1222,7 +1222,7 @@ function renderProgress() {
         <div class="lvl-big">${L.n}</div>
         <div class="lvl-info"><span class="h2">Niveau</span><b>${esc(L.title)}</b>
           <span class="bar"><i style="width:${L.pct}%"></i></span>
-          <small>${A.xp} points · encore ${L.to - A.xp} pour le niveau ${L.n + 1}</small></div>
+          <small>${A.xp} points · encore ${L.to - A.xp} pour le niveau ${L.n + 1}</small>${(() => { const nx = G.nextTitle(L.n); return nx ? `<small>Prochain titre : <b>${esc(nx[1])}</b> au niveau ${nx[0]}</small>` : ""; })()}</div>
         <div class="goal-ring big" title="Objectif du jour">${ring(t / goal(), 76, 8)}<span><b>${t}</b>/${goal()}</span></div>
       </div>
       <div class="pg-card pg-stats">

@@ -19,8 +19,15 @@ export function roundXp(clean, combo = 0, daily = false) {
 
 // ───────────────────────── niveaux
 
-export const LEVEL_TITLES = ['Curieux', 'Apprenti', 'Débrouillard', 'Musicien', 'Accompagnateur', 'Arrangeur',
-  'Improvisateur', 'Jazzman', 'Virtuose', 'Maestro'];
+/** Les titres : [à partir du niveau, titre]. Lents à monter : « Jazzman » se mérite (un an et plus de pratique). */
+export const LEVEL_TITLES = [
+  [1, 'Curieux'], [2, 'Premiers pas'], [3, 'Apprenti'], [5, 'Chercheur d’accords'], [7, 'Oreille en éveil'],
+  [9, 'Bâtisseur d’accords'], [11, 'Explorateur de gammes'], [14, 'Accompagnateur'], [17, 'Lecteur de grilles'],
+  [20, 'Musicien d’oreille'], [23, 'Arrangeur'], [26, 'Improvisateur en herbe'], [29, 'Improvisateur'],
+  [32, 'Harmoniste'], [36, 'Jazzman'], [41, 'Virtuose'], [46, 'Maestro'],
+];
+export const titleOf = (n) => LEVEL_TITLES.filter(([from]) => n >= from).pop()[1];
+export const nextTitle = (n) => LEVEL_TITLES.find(([from]) => from > n) || null;
 
 /** Points qu'il faut pour atteindre le niveau n : 0, 100, 300, 600, 1000… */
 export const xpFor = (n) => 50 * n * (n - 1);
@@ -29,7 +36,7 @@ export function levelOf(xp) {
   let n = 1;
   while (xpFor(n + 1) <= xp) n++;
   const from = xpFor(n), to = xpFor(n + 1);
-  return { n, title: LEVEL_TITLES[Math.min(n, LEVEL_TITLES.length) - 1], from, to, pct: Math.round((100 * (xp - from)) / (to - from)) };
+  return { n, title: titleOf(n), from, to, pct: Math.round((100 * (xp - from)) / (to - from)) };
 }
 
 // ───────────────────────── compteurs par appareil
