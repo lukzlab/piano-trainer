@@ -15,6 +15,7 @@ import * as P from './path.js';
 import * as C from './challenges.js';
 import * as F from './free.js';
 import { memoEntries, searchMemo } from './memo.js';
+import * as AN from './analysis.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const app = $('#app');
@@ -209,6 +210,7 @@ midi.on('notes', (notes, kind) => {
   if (state.view === 'drill') drillNotes(kind);
   if (state.view === 'free') { renderKeys(); if (kind === 'on') freeNotes(notes.filter((n) => !before.has(n))); }
   renderNow(notes);
+  if (kind === 'on' && state.an) anPlayed(notes);
   if (kind === 'on') state.pocketTap = null;
   renderPocket();
 });
@@ -654,6 +656,7 @@ function openSong(id) {
       <button class="btn ghost icon-btn" id="b-back" aria-label="Retour aux morceaux">←</button>
       <button class="title" id="b-title" title="Renommer">${esc(song.title)}</button>
       <button class="btn small" id="b-video">${nv ? 'Associer une vidéo' : 'Changer de vidéo'}</button>
+      <button class="btn small" id="b-an" title="Analyse du morceau">📖 Analyse</button>
       <button class="btn key-btn" id="b-key"></button>
       <span class="midi-dot"></span>${COMPASS_BTN}<button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
     </div>
@@ -695,6 +698,11 @@ function openSong(id) {
     if (t && t.trim()) { song.title = t.trim(); store.touch(song); $('#b-title').textContent = song.title; }
   };
   $('#b-key').onclick = openKeyMenu;
+  $('#b-an').onclick = () => {
+    const src = songSource(state.song);
+    if (!src) { toast('Relève d’abord quelques accords : l’analyse part de ta grille'); return; }
+    openAnalysis(src);
+  };
   $('#b-video').onclick = () => {
     const p = $('#attach-panel');
     p.hidden = !p.hidden;
@@ -2277,12 +2285,14 @@ function renderChallengesCard() {
       const d = done[s.id] || {};
       const ready = G.songReady(s.id, store.pathProgress()), u = G.songUnlock(s.id);
       return `<div class="chal-row"><span class="chal-t">${esc(s.title)} <small>${esc(s.artist)}${ready ? ' · <b class="chal-ready">prêt pour toi</b>' : ` · après l’étape ${u.n}`}</small></span>
+        ${d.synth || d.video ? `<button class="btn small" data-an-chal="${s.id}" title="Analyse du morceau">📖</button>` : ''}
         ${s.video ? `<button class="btn small ${d.video ? 'okb' : 'primary'}" data-chal="${s.id}" data-mode="video" title="Sur la vraie vidéo">▶ vidéo${d.video ? ' ✓' : ''}</button>` : '<span class="chal-none"></span>'}
         <button class="btn small ${d.synth ? 'okb' : ''}" data-chal="${s.id}" data-mode="synth" title="L’appli joue la boucle au synthé">🎹${d.synth ? ' ✓' : ''}</button></div>`;
     }).join('')}</details>`; }).join('')}</div>`;
 }
 
 function bindChallenges() {
+  app.querySelectorAll('[data-an-chal]').forEach((b) => { b.onclick = () => openAnalysis(challengeSource(b.dataset.anChal)); });
   app.querySelectorAll('[data-chal]').forEach((b) => {
     b.onclick = () => startDrills([{ id: 'releve', song: b.dataset.chal, mode: b.dataset.mode }], true);
   });
@@ -2725,6 +2735,7 @@ function renderChallenge() {
   const vplay = d.mode === 'video' && state.player ? `<button class="btn" data-da="cwheel">${d.showWheel ? '🎬 Vidéo' : '🧭 Boussole'}</button><button class="btn" data-da="vplay">${state.player.playing() ? '❚❚ Pause' : '▶ Lecture'}</button>` : '';
   const actions = d.done
     ? `<button class="btn primary" data-da="cnext">Morceau suivant →</button>
+       <button class="btn" data-da="canal">📖 Analyse</button>
        <button class="btn" data-da="csave">＋ Ajouter à mes morceaux</button>
        ${d.mode === 'synth' ? '<button class="btn" data-da="cloop">▶ Réécouter</button>' : vplay}`
     : `${d.mode === 'synth' ? `<button class="btn" data-da="cloop">${d.looping ? '⏸ Arrêter la boucle' : '▶ Écouter la boucle'}</button>` : vplay}
@@ -2746,7 +2757,7 @@ function renderChallenge() {
     b.onclick = () => ({
       cloop: () => (d.looping ? (stopLoop(), renderDrill()) : challengeLoop()),
       chint: challengeHint, cskip: challengeSkip, cnext: () => startDrills([{ id: 'releve', song: nextChallenge(d.song, d.mode).id, mode: d.mode }], true),
-      csave: challengeToSong, cvid: () => showChallengeFinder(true),
+      csave: challengeToSong, canal: () => openAnalysis(challengeSource(d.song, d.offset || 0)), cvid: () => showChallengeFinder(true),
       ckeyreset: challengeKeyReset, ckeyok: challengeKeyValidate,
       cwheel: () => { d.showWheel = !d.showWheel; $('.drill-wheel').classList.toggle('show-wheel', d.showWheel); renderDrill(); },
       csynth: () => setChallengeMode('synth'), cvideo: () => setChallengeMode('video'),
@@ -3128,6 +3139,7 @@ function freeDone(kind, xp) {
 }
 
 function route() {
+  if (state.an) closeAnalysis();
   routeView();
   state.pocketTap = null;
   renderPocket();
@@ -3145,6 +3157,7 @@ function routeView() {
 }
 window.addEventListener('hashchange', route);
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.an) { closeAnalysis(); return; }
   if (state.view !== 'song' || e.target.tagName === 'INPUT') return;
   if (e.key === 'Enter') { e.preventDefault(); addLive(); }
   if (e.key === ' ') { e.preventDefault(); transport('play'); }
@@ -3157,6 +3170,130 @@ sync.start(() => { if (state.view === 'library' && !(document.activeElement && d
 route();
 // rend l'appli installable (voir sw.js)
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+// ───────────────────────────────────────────── analyse d'un morceau (📖)
+function challengeSource(id, offset = 0) {
+  const s = C.songById(id);
+  const base = C.makeChallenge(s);
+  return {
+    title: s.title + ' · ' + s.artist, key: base.key, why: C.ANALYSES[id] || null, barDur: (s.beats || 4) * 60 / (s.bpm || 90), shift: offset,
+    parts: base.parts.map((p) => ({ name: p.name || 'La grille', chords: base.bars.slice(p.barFrom, p.barTo) })),
+  };
+}
+function songSource(song) {
+  const key = songKey(song);
+  const parts = song.sections.filter((x) => x.chords && x.chords.length).map((x, i) => ({ name: x.name || 'Partie ' + (i + 1), chords: x.chords }));
+  if (!key || !parts.length) return null;
+  return { title: song.title, key, why: null, barDur: null, shift: 0, parts };
+}
+function openAnalysis(src) {
+  if (state.an && state.an.stop) state.an.stop();
+  state.an = { src, part: 0, shift: src.shift || 0, loop: false, stop: null };
+  renderAnalysis();
+}
+function closeAnalysis() {
+  if (!state.an) return;
+  if (state.an.stop) state.an.stop();
+  state.an = null;
+  const el = document.getElementById('analysis');
+  if (el) el.remove();
+}
+function anLight(i, cls = 'live') {
+  const el = document.getElementById('analysis');
+  if (!el) return;
+  el.querySelectorAll('.an-card.' + cls).forEach((c) => c.classList.remove(cls));
+  if (i !== null && i >= 0) { const c = el.querySelector(`.an-card[data-i="${i}"]`); if (c) c.classList.add(cls); }
+}
+function anPlay(speed) {
+  const a = state.an;
+  if (a.stop) a.stop();
+  const dur = speed === 'slow' ? 1.6 : Math.max(0.6, Math.min(2.4, a.src.barDur || 1));
+  const go = () => {
+    a.stop = playSequence(a.steps.map((st) => ({ midis: [st.lh, ...st.rh], dur })), (i) => anLight(i), () => { anLight(null); a.stop = null; if (a.loop && state.an === a) go(); });
+  };
+  go();
+}
+function anPlayed(notes) {
+  const a = state.an;
+  if (!a || !a.steps || notes.length < 3) return;
+  const i = a.steps.findIndex((st) => J.matches(notes, st.ch));
+  anLight(i, 'played');
+}
+/** La note de la gamme la plus proche (pour entendre ce que change une note hors gamme). */
+function inScaleNeighbour(p, key) {
+  const sc = T.SCALES[key.mode === 'minor' ? 'minor' : 'major'].map((x) => T.pc(key.tonic + x));
+  return sc.includes(T.pc(p - 1)) ? T.pc(p - 1) : sc.includes(T.pc(p + 1)) ? T.pc(p + 1) : null;
+}
+function renderAnalysis() {
+  const a = state.an;
+  const src = a.src;
+  const key = { tonic: T.pc(src.key.tonic + a.shift), mode: src.key.mode };
+  const part = src.parts[Math.min(a.part, src.parts.length - 1)];
+  const r = AN.analyzePart(part.chords.map((c) => AN.shiftChord(c, a.shift)), key, fr());
+  a.steps = r.steps;
+  let el = document.getElementById('analysis');
+  if (!el) { el = document.createElement('div'); el.id = 'analysis'; document.body.appendChild(el); }
+  const L = (st, m) => esc(st.labels[m]);
+  const cards = r.steps.map((st, i) => `<div class="an-card ${st.out ? 'v' : ''}" data-i="${i}">
+      <div class="an-head"><span class="n">${esc(st.name)}</span><span class="r ${fnClass(T.analyze(st.ch, key))}">${esc(st.roman)}</span><span class="f">${esc(st.fn)}</span><span class="b">basse : ${L(st, st.lh)}</span></div>
+      ${AN.keyboardSvg(st)}
+      <div class="an-foot"><button class="btn small" data-an-play="${i}" aria-label="Écouter ${esc(st.name)}">▶</button><span>Main droite : <b>${st.rh.map((m) => L(st, m)).join(' · ')}</b></span></div>
+      ${st.out ? `<div class="an-out">${esc(st.out.text)}</div>` : ''}
+    </div>`).join('');
+  const n = r.voices ? r.voices.length : 0;
+  const vname = (j) => (j === 0 ? 'Haut' : j === n - 1 ? 'Pouce' : n === 3 ? 'Milieu' : j + 1 + 'e voix');
+  const voices = r.voices ? `<h3>Les voix de la main droite</h3>
+    <p class="an-sub">${r.smooth ? 'Chaque doigt glisse d’une ou deux touches d’un accord à l’autre : la main reste au même endroit.' : 'Comment chaque doigt passe d’un accord au suivant.'}</p>
+    <div class="an-voices" style="grid-template-columns:auto repeat(${r.steps.length}, minmax(0, 1fr))">
+      <span></span>${r.steps.map((st) => `<span class="h">${esc(st.name)}</span>`).join('')}
+      ${r.voices.map((row, j) => `<span class="lab">${vname(j)}</span>${row.map((x, i) => `<span class="${r.steps[i].hot.includes(r.steps[i].rh[n - 1 - j]) ? 'x' : ''}">${esc(x)}</span>`).join('')}`).join('')}
+      <span class="lab">Basse</span>${r.steps.map((st) => `<span class="bs">${L(st, st.lh)}</span>`).join('')}
+    </div>` : '';
+  const hotStep = r.steps.find((st) => st.out);
+  const outs = r.steps.filter((st) => st.out);
+  const tries = [
+    `Main gauche seule : <b>${r.bass.names.map(esc).join(' – ')}</b>. Chante-la avec la vidéo.`,
+    `Main droite seule : les positions du schéma. ${r.smooth ? 'Garde la main au même endroit, seuls les doigts glissent.' : 'Enchaîne-les lentement.'}`,
+    'Les deux mains ensemble, lentement, puis avec 🔁 en boucle.',
+  ];
+  if (hotStep) {
+    const m = hotStep.hot[0], nb = inScaleNeighbour(m, key);
+    if (nb !== null) tries.push(`Sur <b>${esc(hotStep.name)}</b>, joue une fois <b>${esc(T.spell(nb, key, fr()))}</b> au lieu de <b>${L(hotStep, m)}</b> (la note rouge) : écoute ce qu’elle change.`);
+  }
+  tries.push(`En impro : les notes de <b>${esc(T.keyName(key, fr()))}</b> marchent partout${outs.length ? ', et ' + outs.map((st) => `<b>${st.hot.map((m) => L(st, m)).join(', ')}</b> sur ${esc(st.name)}`).join(', ') : ''}.`);
+  el.innerHTML = `<div class="an">
+    <div class="an-top">
+      <button class="btn ghost icon-btn" data-an="close" aria-label="Fermer l’analyse">←</button>
+      <div class="an-title"><span class="h2">📖 Analyse</span><b>${esc(src.title)}</b></div>
+      <div class="an-key"><button class="btn small" data-an="down" aria-label="Un demi-ton plus bas">−</button><b>${esc(T.keyName(key, fr()))}</b><button class="btn small" data-an="up" aria-label="Un demi-ton plus haut">+</button></div>
+    </div>
+    <p class="an-sub">Ta version sonne plus haut ou plus bas ? − et + transposent toute l’analyse.</p>
+    ${src.parts.length > 1 ? `<div class="an-parts">${src.parts.map((p, i) => `<button class="btn small ${i === a.part ? 'on' : ''}" data-an-part="${i}">${esc(p.name)}</button>`).join('')}</div>` : ''}
+    ${r.patterns.map((p) => { const ex = p.ex.split(', ').filter((x) => !src.title.toLowerCase().includes(x.toLowerCase())); return `<div class="an-pat"><b>${esc(p.name)}</b> · ${esc(p.roman)}${p.rotated ? ' · ici, la boucle démarre ailleurs' : ''}${ex.length ? `<small>Comme dans : ${esc(ex.join(', '))}</small>` : ''}</div>`; }).join('')}
+    ${r.bass.text ? `<div class="an-bass">${esc(r.bass.text)}</div>` : ''}
+    <div class="an-play">
+      <button class="btn primary" data-an="slow">▶ La grille, lentement</button>
+      <button class="btn" data-an="tempo">▶ Au tempo</button>
+      <button class="btn ${a.loop ? 'on' : ''}" data-an="loop" aria-pressed="${a.loop}">🔁 En boucle</button>
+      <span class="an-legend"><i class="lh"></i>main gauche <i class="rh"></i>main droite <i class="hot"></i>hors gamme</span>
+    </div>
+    <div class="an-grid">${cards}</div>
+    ${voices}
+    <div class="an-two">
+      <div><h3>Sur la boussole</h3><div class="an-wheel">${renderWheel({ key, live: null, path: r.steps.map((st) => st.ch), fr: fr() })}</div></div>
+      <div>${src.why ? `<h3>Pourquoi ça marche</h3>${src.why.map((l) => `<p>${esc(l)}</p>`).join('')}` : ''}
+        <h3>À tester au piano</h3><ol>${tries.map((t) => `<li>${t}</li>`).join('')}</ol></div>
+    </div>
+  </div>`;
+  el.querySelector('[data-an="close"]').onclick = closeAnalysis;
+  el.querySelector('[data-an="down"]').onclick = () => { if (a.stop) a.stop(); a.shift--; renderAnalysis(); };
+  el.querySelector('[data-an="up"]').onclick = () => { if (a.stop) a.stop(); a.shift++; renderAnalysis(); };
+  el.querySelector('[data-an="slow"]').onclick = () => anPlay('slow');
+  el.querySelector('[data-an="tempo"]').onclick = () => anPlay('tempo');
+  el.querySelector('[data-an="loop"]').onclick = () => { a.loop = !a.loop; if (!a.loop && a.stop) { a.stop(); anLight(null); a.stop = null; } renderAnalysis(); };
+  el.querySelectorAll('[data-an-part]').forEach((b) => { b.onclick = () => { if (a.stop) a.stop(); a.part = +b.dataset.anPart; renderAnalysis(); }; });
+  el.querySelectorAll('[data-an-play]').forEach((b) => { b.onclick = () => { const st = a.steps[+b.dataset.anPlay]; playChord([st.lh, ...st.rh]); anLight(+b.dataset.anPlay); }; });
+}
 
 // ───────────────────────────────────────────── boussole de poche (bouton 🧭, sur tous les écrans)
 function pocketCtx() {
