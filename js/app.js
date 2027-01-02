@@ -182,6 +182,8 @@ function sectionRomans(sec, key) {
 
 // ───────────────────────────────────────────── MIDI
 
+const COMPASS_BTN = '<button class="reload-btn compass-btn" data-compass title="La boussole, sur tous les écrans" aria-label="Ouvrir la boussole">🧭</button>';
+
 let settleTimer = null;
 midi.on('notes', (notes, kind) => {
   const before = new Set(state.held);
@@ -207,6 +209,8 @@ midi.on('notes', (notes, kind) => {
   if (state.view === 'drill') drillNotes(kind);
   if (state.view === 'free') { renderKeys(); if (kind === 'on') freeNotes(notes.filter((n) => !before.has(n))); }
   renderNow(notes);
+  if (kind === 'on') state.pocketTap = null;
+  renderPocket();
 });
 midi.on('pedal', (cc) => {
   if (!pedalOpt()[1].includes(cc)) return;
@@ -261,6 +265,7 @@ function setLive(ch) {
   state.live = ch;
   if (!same && state.view === 'song') { renderLive(); renderWheelBox(); }
   if (!same && state.view === 'drill') renderStrip();
+  if (!same) renderPocket();
 }
 
 /** L'accord choisi dans la grille est-il celui que tu joues ? Si oui, on passe au suivant. */
@@ -358,7 +363,7 @@ function showLibrary() {
       <nav class="tabs" role="tablist">${TABS.map(([id, label]) => `<button class="tab ${id === tab ? 'on' : ''}" data-tab="${id}" role="tab">${label}</button>`).join('')}</nav>
       <div class="lib-tools">
         <button class="lvl-chip" data-go="progres" title="Objectif du jour et niveau">${ring(todayXp() / goal(), 26, 3)}<span>Niv. <b>${LV.n}</b></span></button>
-        <span class="midi-dot"></span><button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
+        <span class="midi-dot"></span>${COMPASS_BTN}<button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
         <button class="btn small ghost" id="b-memo" title="Mémo : la théorie de rappel">📖 Mémo</button>
         <button class="btn small ghost" id="b-settings" aria-label="Réglages">⚙</button>
       </div>
@@ -650,7 +655,7 @@ function openSong(id) {
       <button class="title" id="b-title" title="Renommer">${esc(song.title)}</button>
       <button class="btn small" id="b-video">${nv ? 'Associer une vidéo' : 'Changer de vidéo'}</button>
       <button class="btn key-btn" id="b-key"></button>
-      <span class="midi-dot"></span><button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
+      <span class="midi-dot"></span>${COMPASS_BTN}<button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
     </div>
     <div class="video-col">
       <div class="video-box">${nv ? '<div class="wheel-box big" id="wheel"></div>' : '<div class="video-fit"><div id="yt"></div></div>'}<div class="attach-panel" id="attach-panel" hidden></div></div>
@@ -1415,7 +1420,7 @@ function openDrills() {
       <div class="drill-head"><b id="d-title"></b><span id="d-step"></span></div>
       <div class="drill-dots" id="d-dots"></div>
       <div class="xp-chip" id="xp-chip"></div>
-      <span class="midi-dot"></span><button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
+      <span class="midi-dot"></span>${COMPASS_BTN}<button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
     </div>
     <div class="drill-main">
       <div class="drill-card" id="d-card"></div>
@@ -2147,6 +2152,7 @@ function renderDrill() {
 }
 
 function drillWheel() {
+  renderPocket();
   const d = state.drill;
   const el = $('#wheel');
   if (!el || !d) return;
@@ -2789,6 +2795,7 @@ function showMemo() {
       <button class="btn ghost icon-btn" id="m-back" aria-label="Retour">←</button>
       <div class="brand">Mémo</div>
       <input id="m-q" type="search" placeholder="Chercher : relative, maj7, cadence, Si♭…" autocomplete="off" enterkeyhint="search">
+      ${COMPASS_BTN}
     </div>
     <div class="memo-list" id="m-list"></div>
   </div>`;
@@ -2855,7 +2862,7 @@ function openFree(kind) {
       <div class="drill-head"><b id="d-title">${FREE[kind].icon} ${FREE[kind].title}</b><span id="d-step"></span></div>
       <div class="drill-dots" id="d-dots"></div>
       <div class="xp-chip" id="xp-chip"></div>
-      <span class="midi-dot"></span><button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
+      <span class="midi-dot"></span>${COMPASS_BTN}<button class="reload-btn" data-reload title="Recharger l’appli (dernière version)" aria-label="Recharger l’appli">⟳</button>
     </div>
     <div class="drill-main">
       <div class="drill-card" id="d-card"></div>
@@ -2967,6 +2974,7 @@ function mirrorHtml(f) {
 }
 
 function renderFree() {
+  renderPocket();
   const f = state.free;
   const card = $('#d-card');
   if (!f || !card) return;
@@ -3106,6 +3114,11 @@ function freeDone(kind, xp) {
 }
 
 function route() {
+  routeView();
+  state.pocketTap = null;
+  renderPocket();
+}
+function routeView() {
   const lk = location.hash.match(/^#\/relier\/([\w-]+)/);
   if (lk) { linkDevice(lk[1]); return; }
   if (location.hash === '#/memo') { showMemo(); return; }
@@ -3130,6 +3143,68 @@ sync.start(() => { if (state.view === 'library' && !(document.activeElement && d
 route();
 // rend l'appli installable (voir sw.js)
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+// ───────────────────────────────────────────── boussole de poche (bouton 🧭, sur tous les écrans)
+function pocketCtx() {
+  const d = state.drill;
+  if (state.view === 'drill' && d) {
+    if (d.lesson) return { key: d.def.id === 'mineur' || d.def.id === 'mineures' ? { tonic: 9, mode: 'minor' } : { tonic: d.def.id === 'majeures' ? 7 : 0, mode: 'major' }, live: true, where: true };
+    if (!d.data) return { key: null, live: true, where: true };
+    if (d.done) return { key: d.data.key, live: true, where: true };
+    // Pas de réponse soufflée : mêmes règles que la boussole de l'exercice.
+    if (d.def.id === 'releve') return { key: d.keyFound ? d.data.key : null, live: true, where: !!d.keyFound };
+    const hide = (d.inv && d.def.kind !== 'degseq' && d.def.kind !== 'degree') || ((d.def.id === 'oreille' || d.def.kind === 'degree' || d.def.kind === 'degseq') && !d.hint);
+    const ear = d.def.kind === 'ear' || !!d.inv;
+    if (d.data.circle) return { key: d.data.circleKind === 'song' ? d.data.key : null, live: true, where: true };
+    return { key: hide ? null : d.data.wheelKey || d.data.key, live: !ear, where: !hide && !ear };
+  }
+  return { key: nowKey(), live: true, where: true };
+}
+function renderPocket() {
+  const st = store.settings();
+  document.querySelectorAll('[data-compass]').forEach((b) => b.classList.toggle('on', !!st.pocket));
+  let el = document.getElementById('pocket');
+  if (!st.pocket) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'pocket'; document.body.appendChild(el); }
+  el.className = 'pocket' + (st.pocketLeft ? ' left' : '');
+  const c = pocketCtx();
+  const k = c.key;
+  const where = c.where && !!st.where;
+  const wn = where ? state.whereNotes || [] : [];
+  const homes = where && wn.length ? T.keysContaining(wn) : null;
+  const ref = k || { tonic: 0, mode: 'major' };
+  const names = [...new Set(wn.map(T.pc))].map((p) => T.spell(p, ref, fr())).join(' ');
+  const tap = state.pocketTap;
+  let live = where ? null : tap || (c.live ? state.live : null);
+  if (live && !tap && k) { const la = T.analyze(live, k); if (la && la.rootless) live = la.rootless; }
+  let center = null;
+  if (homes) center = { name: String(homes.length), sub: homes.length > 1 ? 'tonalités' : homes.length ? 'tonalité' : 'aucune gamme' };
+  else if (where) center = { name: '?', sub: 'joue une note' };
+  else if (live) center = { name: esc(T.chordName(k ? T.nameInKey(live, k) : live, k, fr())), sub: tap ? 'écouté' : 'joué' };
+  el.innerHTML = `<div class="pocket-head"><b>🧭 ${k ? esc(T.keyName(k, fr())) : 'Boussole'}</b>
+      <button data-pk="where" class="${where ? 'on' : ''}" ${c.where ? 'title="Dans quelles tonalités vit ce que tu joues ?"' : 'disabled title="Pas pendant la recherche : ce serait la réponse"'}>🔍</button>
+      <button data-pk="side" title="Changer de côté" aria-label="Changer de côté">⇆</button>
+      <button data-pk="close" aria-label="Fermer la boussole">✕</button></div>
+    <div class="pocket-wheel">${renderWheel({ key: homes ? null : k, live, path: [], fr: fr(), homes, center })}</div>
+    ${homes ? `<div class="pocket-info">${homes.length ? `${esc(names)} : dans ${homes.map((t) => esc(T.keyName({ tonic: t, mode: 'major' }, fr()).replace(' majeur', ''))).join(', ')} (majeur) et leurs relatives.` : 'Ces notes ne tiennent dans aucune gamme majeure.'}</div>` : where ? '<div class="pocket-info">Joue une ou plusieurs notes : la boussole montre les gammes où elles vivent.</div>' : ''}`;
+  el.querySelector('[data-pk="close"]').onclick = () => { st.pocket = false; store.save(); renderPocket(); };
+  el.querySelector('[data-pk="side"]').onclick = () => { st.pocketLeft = !st.pocketLeft; store.save(); renderPocket(); };
+  el.querySelector('[data-pk="where"]').onclick = () => { st.where = !st.where; store.save(); renderPocket(); if (state.view === 'song') renderWheelBox(); };
+  // Toucher un accord de la roue : on l'entend, et son nom s'affiche au centre.
+  el.querySelectorAll('.seg').forEach((seg) => {
+    seg.onclick = () => {
+      const ch = { root: +seg.dataset.root, quality: seg.dataset.quality, bass: +seg.dataset.root };
+      playChord(J.voice(ch));
+      state.pocketTap = ch;
+      if (st.where) { st.where = false; store.save(); }
+      renderPocket();
+    };
+  });
+}
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-compass]')) return;
+  const st = store.settings(); st.pocket = !st.pocket; store.save(); renderPocket();
+});
 
 // Bouton ⟳ des barres du haut : recharger l'appli sur la même page, dans sa dernière version.
 document.addEventListener('click', (e) => { if (e.target.closest('[data-reload]')) location.reload(); });

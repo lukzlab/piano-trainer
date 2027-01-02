@@ -715,3 +715,17 @@ a.btn { display: inline-flex; align-items: center; color: inherit; text-decorati
 .f-help { color: var(--text2); font-size: 14px; }
 .f-help summary { cursor: pointer; color: var(--accent); }
 .f-help ul { margin: 6px 0 0; padding-left: 20px; line-height: 1.55; }
+
+/* Boussole de poche : bouton 🧭 sur tous les écrans */
+.compass-btn { font-size: 18px; }
+.compass-btn.on { border-color: var(--accent); background: var(--accent-soft); }
+.pocket { position: fixed; z-index: 45; top: 58px; right: 10px; width: min(44vw, 52vh, 380px); background: var(--panel2); border: 1px solid var(--line2); border-radius: 16px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5); padding: 6px 8px 8px; }
+.pocket.left { right: auto; left: 10px; }
+.pocket-head { display: flex; align-items: center; gap: 6px; padding: 0 2px 4px; }
+.pocket-head b { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pocket-head button { min-width: 36px; min-height: 36px; border-radius: 999px; border: 1px solid var(--line2); background: transparent; color: var(--text2); font: inherit; font-size: 16px; cursor: pointer; }
+.pocket-head button.on { border-color: var(--accent); background: var(--accent-soft); color: var(--text); }
+.pocket-head button:disabled { opacity: 0.3; cursor: default; }
+.pocket-wheel .wheel { display: block; width: 100%; height: auto; max-height: none; }
+.pocket-info { font-size: 12px; line-height: 1.4; color: var(--text2); padding: 4px 4px 0; }
+@media (max-width: 700px) { .pocket { width: min(86vw, 46vh, 340px); } }
