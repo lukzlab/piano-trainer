@@ -1299,19 +1299,27 @@ function renderToday() {
   const last = [...store.songs()].sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))[0];
   const dc = G.dailyChallenge(D.dayOf(), prog), dd = P.stepById(dc.id);
   const ddone = agg().days[D.dayOf()]?.daily;
+  const today = D.dayOf();
+  const sdone = store.history().some((x) => x.day === today && x.full);
+  const fdone = freeDoneToday('ear') || freeDoneToday('impro');
+  const cdone = Object.values(store.challenges()).some((c) => c && c.day === today);
+  const list = [['Séance', sdone], ['Jeu libre', fdone], ['Défi du jour', ddone], ['Défi morceau', cdone]];
+  const n = list.filter((x) => x[1]).length;
   return `<div class="today">
     ${renderSessionCard()}
     <div class="today-side">
+      <div class="today-check ${n === list.length ? 'all' : ''}"><span class="h2">Aujourd’hui · ${n === list.length ? 'tout est fait 🎉' : `${n} sur ${list.length}`}</span>
+        <div>${list.map(([t, ok]) => `<span class="tc ${ok ? 'on' : ''}">${ok ? '✓' : '○'} ${t}</span>`).join('')}</div></div>
       ${renderFreeToday()}
-      <button class="today-card daily ${ddone ? 'done' : ''}" id="b-daily"><span class="h2">🎲 Défi du jour · points doublés</span>
+      <button class="today-card daily ${ddone ? 'done is-done' : ''}" id="b-daily"><span class="h2">🎲 Défi du jour · points doublés</span>
         <b>${esc(dd.title)}${dc.inv ? ' · à l’envers' : ''}</b>
         <small>${ddone ? 'Fait aujourd’hui ✓ · tu peux le refaire' : '5 exercices · un nouveau défi chaque jour'}</small></button>
       <button class="today-card" data-go="learn"><span class="h2">Parcours</span>
         <b>Étape ${cur.n} · ${esc(cur.title)}</b>
         <span class="bar"><i style="width:${Math.round((100 * doneSteps) / total)}%"></i></span>
         <small>${doneSteps} étape${doneSteps > 1 ? 's' : ''} validée${doneSteps > 1 ? 's' : ''} sur ${total}</small></button>
-      <button class="today-card" data-chal="${ch.id}" data-mode="${chalMode(ch)}"><span class="h2">Défi morceau</span>
-        <b>${esc(ch.title)}</b><small>${chReady ? `Prêt pour toi : tu as validé l’étape ${chStep.n}` : `Niveau ${ch.level} · retrouve ses accords à l’oreille`}</small></button>
+      <button class="today-card ${cdone ? 'is-done' : ''}" data-chal="${ch.id}" data-mode="${chalMode(ch)}"><span class="h2">Défi morceau${cdone ? ' · fait aujourd’hui' : ''}</span>
+        <b>${esc(ch.title)}</b><small>${cdone ? 'Le suivant, si tu en veux un autre · ' : ''}${chReady ? `Prêt pour toi : tu as validé l’étape ${chStep.n}` : `Niveau ${ch.level} · retrouve ses accords à l’oreille`}</small></button>
       ${last ? `<button class="today-card" data-open="${last.id}"><span class="h2">Reprendre</span><b>${esc(last.title)}</b>
         <small>${allChords(last).length} accords relevés</small></button>`
         : '<button class="today-card" data-go="songs"><span class="h2">Mes morceaux</span><b>Étudier une vidéo</b><small>Cherche un morceau et relève ses accords</small></button>'}
@@ -1339,7 +1347,7 @@ function renderSessionCard() {
   const cur = P.currentStep(prog);
   const review = P.STEPS.some((s) => s.kind !== 'drills' && s.id !== cur.id && prog[s.id]?.validated);
   const tg = targeted();
-  return `<div class="session-card">
+  return `<div class="session-card ${done ? 'is-done' : ''}">
     <div class="session-top"><div class="h2">Séance du jour · une dizaine de minutes</div>
       <div class="goal-ring" title="Objectif du jour : ${goal()} points">${ring(todayXp() / goal(), 64, 7)}<span><b>${todayXp()}</b>/${goal()}</span></div></div>
     <div class="session-title">${done ? 'Faite aujourd’hui ✓' : esc(cur.n + '. ' + cur.title)}</div>
@@ -2625,6 +2633,7 @@ function challengeSuccess() {
   stopLoop();
   const all = store.challenges();
   (all[d.song] ||= {})[d.mode] = true;
+  all[d.song].day = D.dayOf();
   store.save();
   store.logDrills(D.dayOf(), { ['releve:' + d.song]: { ok: 1, of: 1, first: d.tries === 0 ? 1 : 0 } }, false);
   const k = d.data.key;
@@ -2838,7 +2847,7 @@ const freeDoneToday = (k) => { const s = freeStats(); return s.day === D.dayOf()
 function renderFreeToday() {
   const k = F.activityOfDay(D.dayOf()), o = k === 'ear' ? 'impro' : 'ear';
   const done = freeDoneToday(k);
-  return `<div class="today-card free-card ${done ? 'done' : ''}">
+  return `<div class="today-card free-card ${done ? 'done is-done' : ''}">
     <button class="free-main" data-free="${k}"><span class="h2">${FREE[k].icon} Jeu libre du jour</span><b>${FREE[k].title}</b>
       <small>${done ? 'Fait aujourd’hui ✓ · tu peux le refaire' : FREE[k].sub}</small></button>
     <button class="btn small" data-free="${o}">ou ${FREE[o].icon} ${FREE[o].title.charAt(0).toLowerCase() + FREE[o].title.slice(1)}</button></div>`;
